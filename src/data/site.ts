@@ -1,0 +1,29 @@
+// Datos de contacto y marca (editar aquí)
+export const SITE = {
+  whatsapp: "584241218813",
+  whatsappLabel: "+58 424-1218813",
+  // TODO: confirmar el usuario real de Instagram antes de publicar
+  instagram: "@rangot4",
+};
+
+export const waLink = (msg: string) => `https://wa.me/${SITE.whatsapp}?text=${encodeURIComponent(msg)}`;
+
+/** Logos de clientes de prueba (carpeta 09_LOGOS_CLIENTES de Drive) */
+export const CLIENTES: { file: string; name: string; h: number }[] = [
+  { file: "logo_01_01_logo_mppd_ministerio_.webp", name: "Ministerio de Defensa", h: 44 },
+  { file: "logo_11_23_logo_seniat_4k.webp", name: "SENIAT", h: 26 },
+  { file: "logo_05_06_logo_gnb_guardia_naci.webp", name: "Guardia Nacional Bolivariana", h: 44 },
+  { file: "logo_07_13_logo_dgcim_4k.webp", name: "DGCIM", h: 40 },
+  { file: "logo_04_05_logo_aviacion_militar.webp", name: "Aviación Militar Bolivariana", h: 44 },
+  { file: "logo_14_29_logo_mpps_ministerio_.webp", name: "Ministerio de Salud", h: 30 },
+  { file: "logo_03_04_logo_armada_bolivaria.webp", name: "Armada Bolivariana", h: 44 },
+  { file: "logo_09_15_logo_pnb_policia_naci.webp", name: "Policía Nacional Bolivariana", h: 44 },
+  { file: "logo_02_02_logo_ceofanb_4k.webp", name: "CEOFANB", h: 44 },
+  { file: "logo_13_26_logo_pdvsa_rojo_4k.webp", name: "PDVSA", h: 34 },
+  { file: "logo_10_16_logo_cicpc_4k.webp", name: "CICPC", h: 44 },
+  { file: "logo_06_11_logo_mpprijp_interior.webp", name: "Interior, Justicia y Paz", h: 44 },
+  { file: "logo_15_30_logo_conas_4k.webp", name: "CONAS", h: 42 },
+  { file: "logo_16_31_logo_conviasa_naranja.webp", name: "Conviasa", h: 22 },
+  { file: "logo_08_14_logo_sebin_4k.webp", name: "SEBIN", h: 44 },
+  { file: "logo_12_24_logo_4th_world_cadet_.webp", name: "World Cadet Games", h: 44 },
+];

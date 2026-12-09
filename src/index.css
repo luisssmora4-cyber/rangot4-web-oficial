@@ -1,0 +1,85 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+/* RangoT4 — sistema de diseño base
+   Tipografía: SF Pro (Apple) con respaldo Inter para Windows/Android.
+   Color de animaciones flotantes: verde fluorescente. */
+@theme {
+  --font-sans: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Inter Variable", Inter, system-ui,
+    "Helvetica Neue", Arial, sans-serif;
+  --color-neon: #c5ff33;
+  --color-ink: #0a0a0a;
+  --color-paper: #ececec;
+}
+
+html {
+  scroll-behavior: smooth;
+  background: #000;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  letter-spacing: -0.011em;
+  background: #000;
+  color: #fff;
+  overflow-x: clip;
+}
+
+::selection {
+  background: var(--color-neon);
+  color: #000;
+}
+
+/* Cursor de escritura estilo macOS */
+@keyframes caret-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+.caret {
+  display: inline-block;
+  width: 0.075em;
+  height: 0.95em;
+  margin-left: 0.06em;
+  transform: translateY(0.12em);
+  background: currentColor;
+  border-radius: 1px;
+  animation: caret-blink 1s steps(1) infinite;
+}
+
+/* Marquesina de clientes */
+@keyframes marquee-x {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+.marquee-track {
+  display: flex;
+  width: max-content;
+  animation: marquee-x 70s linear infinite;
+  will-change: transform;
+}
+.marquee-track:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .marquee-track {
+    animation: none;
+  }
+}

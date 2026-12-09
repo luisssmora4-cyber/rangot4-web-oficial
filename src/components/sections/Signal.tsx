@@ -141,27 +141,35 @@ export function Signal() {
           )}
         </div>
 
-        <AnimatePresence>
-          {found && (
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5, delay: 0.1 }}
-              className="mt-10 flex items-center gap-3 rounded-full border border-white/15 bg-black/55 py-2 pl-2.5 pr-6 text-left backdrop-blur-md"
-            >
-              <ThinkingOrb state={phase === "done" ? "working" : "searching"} size={32} theme="dark" color="#c5ff33" paused={phase === "done"} />
-              <span className="leading-tight">
-                <span className="block text-[13px] font-semibold text-white">Señal encontrada</span>
-                <span className="block text-[11px] text-white/55">Tu mensaje de hoy · RangoT4</span>
-              </span>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {/* Fila unificada: Señal encontrada al lado de Obtén tu recap */}
+        <div className="mt-10 flex min-h-[3.75rem] flex-wrap items-center justify-center gap-3">
+          <AnimatePresence>
+            {found && (
+              <motion.div
+                key="found-pill"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.45 }}
+                className="flex h-12 items-center gap-2.5 rounded-full border border-white/15 bg-black/55 pl-2.5 pr-5 text-left backdrop-blur-md"
+              >
+                <ThinkingOrb state={phase === "done" ? "working" : "searching"} size={32} theme="dark" color="#c5ff33" paused={phase === "done"} />
+                <span className="leading-tight">
+                  <span className="block text-[12.5px] font-semibold text-white">Señal encontrada</span>
+                  <span className="block text-[10.5px] text-white/55">Mensaje de hoy · RangoT4</span>
+                </span>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-        <div className="mt-8 flex min-h-[3.5rem] items-center gap-3">
           <AnimatePresence>
             {phase === "done" && (
-              <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-3">
+              <motion.div
+                key="recap-actions"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.4 }}
+                className="flex items-center gap-2.5"
+              >
                 <GlowButton colors={NEON} onClick={makeRecap} disabled={busy} className="text-[15px] font-medium">
                   {busy ? "Creando…" : "Obtén tu recap"}
                 </GlowButton>
@@ -170,7 +178,7 @@ export function Signal() {
                   onClick={again}
                   aria-label="Buscar otra señal"
                   title="Buscar otra señal"
-                  className="grid size-11 place-items-center rounded-full border border-white/20 bg-black/40 text-white/80 backdrop-blur transition hover:border-[#c5ff33]/70 hover:text-[#c5ff33]"
+                  className="grid size-11 place-items-center rounded-full border border-white/20 bg-black/45 text-white/80 backdrop-blur transition hover:border-[#c5ff33]/70 hover:text-[#c5ff33]"
                 >
                   <RotateCcw className="size-[18px]" />
                 </button>

@@ -3,13 +3,133 @@
 
 /* RangoT4 — sistema de diseño base
    Tipografía: SF Pro (Apple) con respaldo Inter para Windows/Android.
-   Color de animaciones flotantes: verde fluorescente. */
+   Color de animaciones flotantes: verde fluorescente (#c5ff33). */
 @theme {
   --font-sans: "SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, "Inter Variable", Inter, system-ui,
     "Helvetica Neue", Arial, sans-serif;
   --color-neon: #c5ff33;
   --color-ink: #0a0a0a;
   --color-paper: #ececec;
+
+  /* Tokens semánticos oscuros para PadlockOtp y controles shadcn */
+  --color-background: #0d0e11;
+  --color-foreground: #fafafa;
+  --color-popover: #141519;
+  --color-popover-foreground: #f5f5f7;
+  --color-primary: #d4a843;
+  --color-input: rgba(255, 255, 255, 0.16);
+  --color-ring: #c5ff33;
+  --color-accent: rgba(255, 255, 255, 0.1);
+  --color-accent-foreground: #ffffff;
+  --color-destructive: #ff453a;
+
+  --animate-star-btn: star-btn calc(var(--duration, 3) * 1s) linear infinite;
+}
+
+@property --metal-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes star-btn {
+  0% {
+    offset-distance: 0%;
+  }
+  100% {
+    offset-distance: 100%;
+  }
+}
+
+.animate-star-btn {
+  animation: star-btn calc(var(--duration, 3) * 1s) linear infinite;
+}
+
+/* Aro metálico fluido estilo MetalButton (rápido, sin lag) */
+@keyframes metal-ring-spin {
+  0% {
+    --metal-angle: 0deg;
+  }
+  100% {
+    --metal-angle: 360deg;
+  }
+}
+
+.r4-metal-pill {
+  position: relative;
+  display: inline-flex;
+  border-radius: 9999px;
+  padding: 2px;
+  background: conic-gradient(
+    from var(--metal-angle),
+    #18181b 0deg,
+    #d4d4d8 48deg,
+    #ffffff 88deg,
+    #71717a 138deg,
+    #f4f4f5 190deg,
+    #c5ff33 224deg,
+    #27272a 276deg,
+    #e4e4e7 322deg,
+    #18181b 360deg
+  );
+  animation: metal-ring-spin 2s linear infinite;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease;
+}
+
+.r4-metal-pill:hover {
+  animation-duration: 1.05s;
+  transform: translateY(-1px) scale(1.03);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18), 0 0 12px rgba(197, 255, 51, 0.24);
+}
+
+.r4-metal-pill:active {
+  transform: scale(0.96);
+}
+
+.r4-metal-pill-inner {
+  position: relative;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, #ffffff 0%, #f1f2f4 55%, #e5e7eb 100%);
+  color: #09090b;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 1px rgba(0, 0, 0, 0.08);
+}
+
+.r4-metal-pill-inner::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 20%, rgba(255, 255, 255, 0.85) 50%, transparent 80%);
+  transform: translateX(-120%);
+  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.r4-metal-pill:hover .r4-metal-pill-inner::after {
+  transform: translateX(120%);
+}
+
+/* Destello secuencial 5 estrellas doradas */
+@keyframes r4-star-glint {
+  0%, 62%, 100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 2px rgba(250, 204, 21, 0.35));
+    opacity: 0.92;
+  }
+  76% {
+    transform: scale(1.22) rotate(-6deg);
+    filter: drop-shadow(0 0 8px rgba(253, 224, 71, 0.95));
+    opacity: 1;
+  }
+  88% {
+    transform: scale(1.02) rotate(0deg);
+    filter: drop-shadow(0 0 4px rgba(250, 204, 21, 0.55));
+  }
+}
+
+.r4-star-glint {
+  animation: r4-star-glint 3.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 html {
@@ -68,7 +188,7 @@ body {
 .marquee-track {
   display: flex;
   width: max-content;
-  animation: marquee-x 70s linear infinite;
+  animation: marquee-x 66s linear infinite;
   will-change: transform;
 }
 .marquee-track:hover {
@@ -79,7 +199,10 @@ body {
   html {
     scroll-behavior: auto;
   }
-  .marquee-track {
+  .marquee-track,
+  .r4-metal-pill,
+  .r4-star-glint,
+  .animate-star-btn {
     animation: none;
   }
 }

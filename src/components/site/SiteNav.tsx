@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Menu, Navigation } from "lucide-react";
-import { SITE, waLink } from "@/data/site";
+import { Menu, Navigation, ShoppingCart, X } from "lucide-react";
+import { useCart } from "@/context/CartContext";
+import { SITE } from "@/data/site";
 
 type Tone = "dark" | "light";
 
@@ -9,36 +10,30 @@ const ITEMS = [
   { label: "Home", href: "#home", id: "home" },
   { label: "Sobre nosotros", href: "#nosotros", id: "nosotros" },
   { label: "Lo nuevo", href: "#nuevo", id: "nuevo" },
-  { label: "Texturas", href: "#proximamente", id: "proximamente", soon: true },
-  { label: "Servicios", href: "#proximamente", id: "proximamente", soon: true },
-  { label: "Contacto", href: waLink("Hola RangoT4, quiero información."), id: "contacto", external: true },
+  { label: "Modelos", href: "#modelos", id: "modelos" },
+  { label: "Texturas", href: "#texturas", id: "texturas" },
+  { label: "C.L.E.O.", href: "#cleo", id: "cleo" },
+  { label: "Clientes", href: "#clientes", id: "clientes" },
+  { label: "Contacto", href: "#contacto", id: "contacto" },
 ];
 
-/** Navegación flotante (animación de larsen66/navigation-menu): se contrae a un círculo al bajar,
- *  se expande al subir o al tocarla, y adapta su tono (claro/oscuro) al fondo que tiene debajo. */
+/** Navegación flotante inspirada en larsen66/navigation-menu, corregida para abrir y cerrar
+ *  hacia adelante o hacia atrás sin saltos ni deformaciones (CSS grid transition en lugar de layout+width:auto).
+ *  Adapta su tono (claro/oscuro) al fondo debajo y ofrece menú desplegable limpio en teléfonos. */
 export function SiteNav() {
+  const { totalQty, setCartOpen } = useCart();
   const [open, setOpen] = useState(true);
+  const [mobileMenu, setMobileMenu] = useState(false);
   const [tone, setTone] = useState<Tone>("dark");
   const [active, setActive] = useState("home");
-  const last = useRef(0);
-  const anchor = useRef(0);
+  const lastY = useRef(0);
+  const anchorY = useRef(0);
 
   useEffect(() => {
     let raf = 0;
-    const run = () => {
-      raf = 0;
-      const y = window.scrollY;
-      // dirección → contraer / expandir
-      const dy = y - last.current;
-      last.current = y;
-      if (dy > 0) {
-        anchor.current = y; // punto más bajo alcanzado
-        if (y > 150) setOpen(false);
-      } else if (dy < 0) {
-        if (y < 40 || anchor.current - y > 80) setOpen(true);
-      }
-      // tono según la sección que hay bajo la píldora
-      const els = document.elementsFromPoint(window.innerWidth / 2, 40);
+
+    const readToneAndActive = () => {
+      const els = document.elementsFromPoint(window.innerWidth / 2, 42);
       for (const el of els) {
         const s = el.closest<HTMLElement>("[data-tone]");
         if (s) {
@@ -46,112 +41,191 @@ export function SiteNav() {
           break;
         }
       }
-      // sección activa
       let cur = "home";
       for (const it of ITEMS) {
-        if (it.external) continue;
         const sec = document.getElementById(it.id);
-        if (sec && sec.getBoundingClientRect().top <= window.innerHeight * 0.45) cur = it.id;
+        if (sec && sec.getBoundingClientRect().top <= window.innerHeight * 0.42) {
+          cur = it.id;
+        }
       }
       setActive(cur);
     };
+
+    const run = () => {
+      raf = 0;
+      const y = window.scrollY;
+      const dy = y - lastY.current;
+      lastY.current = y;
+      if (dy > 2) {
+        anchorY.current = y;
+        if (y > 140) {
+          setOpen(false);
+          setMobileMenu(false);
+        }
+      } else if (dy < -2) {
+        if (y < 40 || anchorY.current - y > 70) {
+          setOpen(true);
+        }
+      }
+      readToneAndActive();
+    };
+
     const onScroll = () => {
       if (!raf) raf = requestAnimationFrame(run);
     };
-    const syncToneOnly = () => {
-      last.current = window.scrollY;
-      anchor.current = window.scrollY;
-      const els = document.elementsFromPoint(window.innerWidth / 2, 40);
-      for (const el of els) {
-        const sec = el.closest<HTMLElement>("[data-tone]");
-        if (sec) {
-          setTone(sec.dataset.tone === "light" ? "light" : "dark");
-          break;
-        }
-      }
-      let cur = "home";
-      for (const it of ITEMS) {
-        if (it.external) continue;
-        const sec = document.getElementById(it.id);
-        if (sec && sec.getBoundingClientRect().top <= window.innerHeight * 0.45) cur = it.id;
-      }
-      setActive(cur);
-    };
-    syncToneOnly();
-    const t0 = requestAnimationFrame(syncToneOnly);
+
+    lastY.current = window.scrollY;
+    anchorY.current = window.scrollY;
+    readToneAndActive();
+    const t0 = requestAnimationFrame(readToneAndActive);
     window.addEventListener("scroll", onScroll, { passive: true });
-    window.addEventListener("resize", onScroll);
+    window.addEventListener("resize", readToneAndActive);
     return () => {
       window.removeEventListener("scroll", onScroll);
-      window.removeEventListener("resize", onScroll);
+      window.removeEventListener("resize", readToneAndActive);
       cancelAnimationFrame(t0);
       if (raf) cancelAnimationFrame(raf);
     };
   }, []);
 
   const dark = tone === "dark";
-  const glass = dark ? "bg-black/45 border-white/20 text-white shadow-[0_8px_40px_rgba(0,0,0,0.35)]" : "bg-white/80 border-black/12 text-neutral-900 shadow-[0_8px_30px_rgba(0,0,0,0.08)]";
-  const hover = dark ? "hover:bg-white/15" : "hover:bg-black/10";
-  const pillActive = dark ? "bg-white/20" : "bg-black/10";
+  const glass = dark
+    ? "bg-black/55 border-white/20 text-white shadow-[0_8px_40px_rgba(0,0,0,0.42)]"
+    : "bg-white/85 border-black/12 text-neutral-900 shadow-[0_8px_30px_rgba(0,0,0,0.09)]";
+  const hover = dark ? "hover:bg-white/15" : "hover:bg-black/8";
+  const pillActive = dark ? "bg-white/18 text-white" : "bg-black/10 text-neutral-950";
+
+  const go = (href: string) => {
+    setMobileMenu(false);
+    const id = href.replace("#", "");
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+  };
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-5 z-50 flex justify-center px-3 sm:top-6">
-      <motion.nav
-        layout
-        aria-label="Navegación principal"
-        transition={{ type: "spring", stiffness: 360, damping: 32 }}
-        style={{ borderRadius: 9999 }}
-        className={`pointer-events-auto flex items-center gap-1 border p-1.5 backdrop-blur-xl transition-colors duration-500 ${glass}`}
-      >
-        <motion.button
-          layout
-          type="button"
-          aria-label={open ? "Inicio" : "Abrir menú"}
-          onClick={() => (open ? document.getElementById("home")?.scrollIntoView({ behavior: "smooth" }) : setOpen(true))}
-          className={`grid size-9 shrink-0 place-items-center rounded-full transition-colors ${hover}`}
+    <div className="pointer-events-none fixed inset-x-0 top-4 z-50 flex flex-col items-center px-3 sm:top-6">
+      <div className="flex items-center gap-2">
+        <nav
+          aria-label="Navegación principal"
+          className={`pointer-events-auto flex items-center rounded-full border p-1.5 backdrop-blur-xl transition-colors duration-300 ${glass}`}
         >
-          <AnimatePresence mode="popLayout" initial={false}>
-            <motion.span
-              key={open ? "n" : "m"}
-              initial={{ opacity: 0, rotate: -40, scale: 0.6 }}
-              animate={{ opacity: 1, rotate: 0, scale: 1 }}
-              exit={{ opacity: 0, rotate: 40, scale: 0.6 }}
-              transition={{ duration: 0.14 }}
-              className="grid place-items-center"
-            >
-              {open ? <Navigation className="size-[18px]" strokeWidth={2} /> : <Menu className="size-[18px]" strokeWidth={2} />}
-            </motion.span>
-          </AnimatePresence>
-        </motion.button>
+          {/* Botón desktop: alterna expandir/colapsar o sube al inicio */}
+          <button
+            type="button"
+            aria-label={open ? "Colapsar menú" : "Abrir menú"}
+            onClick={() => {
+              if (window.innerWidth < 768) {
+                setMobileMenu((v) => !v);
+              } else {
+                setOpen((v) => !v);
+              }
+            }}
+            className={`grid size-9 shrink-0 place-items-center rounded-full transition-colors ${hover}`}
+          >
+            <span className="hidden md:grid md:place-items-center">
+              {open ? <Navigation className="size-[17px]" strokeWidth={2} /> : <Menu className="size-[17px]" strokeWidth={2} />}
+            </span>
+            <span className="grid place-items-center md:hidden">
+              {mobileMenu ? <X className="size-[17px]" strokeWidth={2.2} /> : <Navigation className="size-[17px]" strokeWidth={2} />}
+            </span>
+          </button>
 
-        <AnimatePresence initial={false}>
-          {open && (
-            <motion.ul
-              key="items"
-              initial={{ opacity: 0, width: 0 }}
-              animate={{ opacity: 1, width: "auto" }}
-              exit={{ opacity: 0, width: 0 }}
-              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="m-0 flex list-none items-center gap-0.5 overflow-hidden p-0"
+          {/* Desktop links: AnimatePresence con maxWidth (sin layout prop) para colapso a círculo exacto 100% libre de errores */}
+          <AnimatePresence initial={false}>
+            {open && (
+              <motion.div
+                key="desktop-links"
+                initial={{ maxWidth: 0, opacity: 0 }}
+                animate={{ maxWidth: 780, opacity: 1 }}
+                exit={{ maxWidth: 0, opacity: 0 }}
+                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                className="hidden overflow-hidden md:block"
+              >
+                <ul className="m-0 flex list-none items-center gap-0.5 whitespace-nowrap p-0 pl-1">
+                  {ITEMS.map((it) => (
+                    <li key={it.id} className="shrink-0">
+                      <a
+                        href={it.href}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          go(it.href);
+                        }}
+                        className={`block whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-medium tracking-tight transition-colors ${hover} ${
+                          active === it.id ? pillActive : ""
+                        }`}
+                      >
+                        {it.label}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          {/* Mobile compact label inside pill */}
+          <button
+            type="button"
+            onClick={() => setMobileMenu((v) => !v)}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-[13px] font-medium tracking-tight md:hidden"
+          >
+            <span>{ITEMS.find((i) => i.id === active)?.label ?? "RangoT4"}</span>
+            <span className="text-[10px] opacity-60">{mobileMenu ? "▲" : "▼"}</span>
+          </button>
+        </nav>
+
+        {/* Botón flotante del carrito (siempre accesible cuando hay prendas o en la barra) */}
+        <AnimatePresence>
+          {totalQty > 0 && (
+            <motion.button
+              type="button"
+              initial={{ opacity: 0, scale: 0.75 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.75 }}
+              onClick={() => setCartOpen(true)}
+              aria-label={`Abrir carrito (${totalQty})`}
+              className="pointer-events-auto flex h-12 items-center gap-2 rounded-full border border-[#c5ff33]/60 bg-black/80 px-3.5 text-xs font-bold text-white shadow-[0_6px_28px_rgba(197,255,51,0.22)] backdrop-blur-xl transition hover:border-[#c5ff33] active:scale-95"
             >
-              {ITEMS.map((it, i) => (
-                <li key={it.label} className={it.soon ? "hidden md:block" : i > 2 && i < 5 ? "" : ""}>
+              <ShoppingCart className="size-4 text-[#c5ff33]" />
+              <span className="grid h-5 min-w-[20px] place-items-center rounded-full bg-[#c5ff33] px-1.5 text-[11px] font-bold text-black tabular-nums">
+                {totalQty}
+              </span>
+            </motion.button>
+          )}
+        </AnimatePresence>
+      </div>
+
+      {/* Menú móvil desplegable limpio */}
+      <AnimatePresence>
+        {mobileMenu && (
+          <motion.div
+            initial={{ opacity: 0, y: -8, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -8, scale: 0.96 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className={`pointer-events-auto mt-2.5 w-full max-w-[300px] overflow-hidden rounded-3xl border p-2 backdrop-blur-2xl md:hidden ${glass}`}
+          >
+            <ul className="m-0 grid list-none grid-cols-2 gap-1 p-0">
+              {ITEMS.map((it) => (
+                <li key={it.id}>
                   <a
                     href={it.href}
-                    target={it.external ? "_blank" : undefined}
-                    rel={it.external ? "noreferrer" : undefined}
-                    className={`block whitespace-nowrap rounded-full px-3 py-2 text-[13px] font-medium tracking-tight transition-colors sm:px-3.5 sm:text-sm ${hover} ${
-                      active === it.id && !it.external ? pillActive : ""
+                    onClick={(e) => {
+                      e.preventDefault();
+                      go(it.href);
+                    }}
+                    className={`block rounded-2xl px-3.5 py-2.5 text-center text-[13px] font-medium transition-colors ${hover} ${
+                      active === it.id ? pillActive : ""
                     }`}
                   >
                     {it.label}
                   </a>
                 </li>
               ))}
-            </motion.ul>
-          )}
-        </AnimatePresence>
-      </motion.nav>
+            </ul>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       <span className="sr-only">{SITE.whatsappLabel}</span>
     </div>
   );

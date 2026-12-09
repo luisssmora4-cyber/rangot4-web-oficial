@@ -207,17 +207,18 @@ void main() {
   // tint on its soft edges; outside it the outline all but disappears.
   float w = fract((vUv.x + uTime * 0.25) / 1.5);
   float sweep = smoothstep(0.0, 0.14, w) * (1.0 - smoothstep(0.44, 0.6, w));
-  vec3 tint = mix(vec3(1.0, 0.8, 0.74), vec3(1.0), sweep);
-  float lineK = mix(0.1, 1.0, sweep);
+  vec3 tint = mix(vec3(0.92, 0.98, 0.86), vec3(1.0), sweep);
+  float lineK = mix(0.62, 1.0, sweep);
   vec3 line = outline * tint * lineK;
   rgb += line * edge * (1.0 - cover);
   // Under the glass the outline becomes a lit bevel.
-  rgb += rim * 0.85;
-  float fill = (1.0 - sweep) * 0.004 * inside * (1.0 - cover);
+  rgb += rim * 0.95;
+  // Crisp satin silver-white fill inside the RangoT4 logo so it always reads boldly against black
+  float fill = mix(0.38, 0.62, sweep) * inside * (1.0 - cover);
   rgb += vec3(fill);
   a = max(a, max(max(line.r, line.g), line.b) * edge);
   a = max(a, fill);
-  a = max(a, max(rim.r, max(rim.g, rim.b)) * 0.85);
+  a = max(a, max(rim.r, max(rim.g, rim.b)) * 0.95);
   o = vec4(rgb, a);
 }`;
 

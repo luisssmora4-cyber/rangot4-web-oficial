@@ -1,23 +1,133 @@
+import { ArrowUp } from "lucide-react";
+import HalftoneWordmarkFooter from "@/components/ui/halftone-wordmark-footer";
+import { ThinkingOrb } from "@/components/ui/thinking-orbs";
+import { GlowButton } from "@/components/ui/glow-button";
+import { Typed, mdSegs } from "@/components/site/Typed";
+import { RANGOT4_LOGO_PATH, RANGOT4_LOGO_VIEWBOX } from "@/data/rangot4LogoPath";
 import { SITE, waLink } from "@/data/site";
+import { useInView, useVisible } from "@/hooks/useInView";
 
-/** Cierre. También es el destino honesto de «Texturas» y «Servicios», que llegan en la próxima entrega. */
+const NEON: [string, string] = ["#c5ff33", "#39ff14"];
+
+/** 9 · Última página / Footer: CTA principal + columnas editoriales + logo gigante RangoT4
+ *  con efecto halftone-wordmark-footer en verde fluorescente (#c5ff33) interactivo al puntero y clic. */
 export function Footer() {
+  const [ref, seen] = useInView<HTMLDivElement>(0.15);
+  const visible = useVisible(ref);
+
+  const scrollTo = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+  };
+
   return (
-    <footer id="proximamente" data-tone="dark" className="relative z-10 w-full bg-[#050505] px-6 py-20 text-center">
-      <p className="text-[11px] uppercase tracking-[0.3em] text-white/40">Próximamente</p>
-      <p className="mx-auto mt-4 max-w-xl text-balance text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-        Más secciones en camino: <span className="text-[#c5ff33]">modelos existentes, IA de tallas, texturas y clientes.</span>
-      </p>
-      <a
-        id="contacto"
-        href={waLink("Hola RangoT4, quiero información.")}
-        target="_blank"
-        rel="noreferrer"
-        className="mt-8 inline-flex h-11 items-center rounded-full bg-[#c5ff33] px-6 text-[15px] font-semibold text-black transition hover:brightness-95"
+    <div ref={ref} id="contacto" data-tone="dark" className="relative z-10 w-full bg-black text-white">
+      <HalftoneWordmarkFooter
+        wordmark="RANGOT4"
+        logoSvg={{ viewBox: RANGOT4_LOGO_VIEWBOX, path: RANGOT4_LOGO_PATH, widthRatio: 0.96 }}
+        palette={{ background: "#000000", ink: "#c5ff33", warm: "#ffffff" }}
+        dotGap={6}
+        radius={92}
+        crop={0.12}
+        grain={0.38}
+        height="auto"
+        className="min-h-[760px] sm:min-h-[720px]"
       >
-        Escríbenos por WhatsApp · {SITE.whatsappLabel}
-      </a>
-      <p className="mt-10 text-xs text-white/35">© {new Date().getFullYear()} RangoT4 · Confección textil personalizada · 100% hecha en Venezuela</p>
-    </footer>
+        <div className="mx-auto flex w-full max-w-[1380px] flex-col px-5 pb-40 pt-24 sm:px-10 sm:pb-64 sm:pt-28 lg:pb-80">
+          {/* Bloque superior: Título escrito + Botones Comprar / Volver arriba */}
+          <div className="flex flex-col items-center justify-between gap-6 pb-10 text-center md:flex-row md:text-left">
+            <Typed
+              as="h2"
+              start={seen}
+              speed={16}
+              segments={mdSegs("**Tu próximo proyecto** empieza **aquí.**")}
+              boldClass="font-bold text-white"
+              lightClass="font-normal text-white/75"
+              className="text-[clamp(1.85rem,3.6vw,3.15rem)] leading-[1.06] tracking-[-0.03em]"
+            />
+
+            <div className="flex flex-wrap items-center justify-center gap-3">
+              <div className="grid size-12 place-items-center rounded-full border border-white/15 bg-black/70 backdrop-blur">
+                <ThinkingOrb state="working" size={32} theme="dark" color="#c5ff33" paused={!visible} />
+              </div>
+              <GlowButton
+                colors={NEON}
+                onClick={() => scrollTo("modelos")}
+                className="text-[15px] font-semibold"
+              >
+                Comprar ahora
+              </GlowButton>
+              <button
+                type="button"
+                onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+                className="inline-flex h-12 items-center gap-2 rounded-full border border-white/20 bg-black/60 px-5 text-xs font-semibold text-white/85 backdrop-blur transition hover:border-[#c5ff33]/70 hover:text-[#c5ff33]"
+              >
+                <ArrowUp className="size-3.5" />
+                <span>Volver a ver</span>
+              </button>
+            </div>
+          </div>
+
+          {/* 3 Columnas editoriales estilo PDF Página 9 */}
+          <div className="grid grid-cols-1 gap-8 border-t border-white/12 pt-8 text-sm sm:grid-cols-3">
+            <div>
+              <h3 className="text-[11px] font-semibold uppercase tracking-[0.24em] text-white/40">Explorar</h3>
+              <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-[13.5px] text-white/75">
+                {[
+                  ["Home", "home"],
+                  ["Sobre nosotros", "nosotros"],
+                  ["Lo nuevo", "nuevo"],
+                  ["Modelos", "modelos"],
+                  ["Texturas", "texturas"],
+                  ["C.L.E.O.", "cleo"],
+                  ["Clientes", "clientes"],
+                ].map(([lbl, id]) => (
+                  <li key={id}>
+                    <button
+                      type="button"
+                      onClick={() => scrollTo(id)}
+                      className="transition hover:text-[#c5ff33]"
+                    >
+                      {lbl}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div>
+              <h3 className="text-[11px] font-semibold uppercase tracking-[0.24em] text-white/40">Contacto</h3>
+              <ul className="mt-3 space-y-2 text-[13.5px] text-white/75">
+                <li>
+                  <a
+                    href={waLink("Hola RangoT4, quiero iniciar un proyecto con ustedes.")}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="transition hover:text-[#c5ff33]"
+                  >
+                    WhatsApp {SITE.whatsappLabel}
+                  </a>
+                </li>
+                <li>
+                  <span className="text-white/75">Instagram {SITE.instagram}</span>
+                </li>
+                <li className="text-white/50">Hecho 100% en Venezuela</li>
+              </ul>
+            </div>
+
+            <div>
+              <h3 className="text-[11px] font-semibold uppercase tracking-[0.24em] text-white/40">Acceso privado</h3>
+              <p className="mt-3 text-[13.5px] text-white/70">Bóveda de texturas exclusivas para clientes</p>
+              <button
+                type="button"
+                onClick={() => scrollTo("texturas")}
+                className="mt-3.5 inline-flex items-center gap-2 rounded-full border border-[#c5ff33]/45 bg-[#c5ff33]/10 px-4 py-2 text-xs font-semibold text-[#c5ff33] backdrop-blur transition hover:bg-[#c5ff33] hover:text-black"
+              >
+                Ingresar código →
+              </button>
+            </div>
+          </div>
+        </div>
+      </HalftoneWordmarkFooter>
+    </div>
   );
 }

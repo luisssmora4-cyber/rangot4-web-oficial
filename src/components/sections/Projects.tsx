@@ -1,8 +1,5 @@
 import { useMemo, useState } from "react";
-import { createPortal } from "react-dom";
-import { AnimatePresence, motion } from "framer-motion";
-import { X } from "lucide-react";
-import { WarpCarousel, type WarpCard } from "@/components/ui/warp-carousel";
+import { LiquidGlassCarousel, type LiquidGlassCarouselItem } from "@/components/ui/liquid-glass-carousel";
 import { GlowButton } from "@/components/ui/glow-button";
 import { Typed, mdSegs } from "@/components/site/Typed";
 import { AskAssistant } from "@/components/site/AskAssistant";
@@ -10,26 +7,23 @@ import { MODELOS, photo } from "@/data/models";
 import { waLink } from "@/data/site";
 import { useInView } from "@/hooks/useInView";
 
-// Orden libre (no el del PDF): alterna estilos y colores para que la ola cambie de tono al arrastrar
+// Orden editorial alternando paletas para que el lente de vidrio líquido brille en cada transición
 const ORDEN = [1, 5, 2, 7, 10, 3, 12, 9, 8, 14, 4, 13, 6, 11];
 const NEON: [string, string] = ["#c5ff33", "#39ff14"];
 
-/** 4 · Proyectos nuevos */
+/** 4 · Proyectos nuevos: carrusel Liquid Glass con prioridad total a fotografías grandes y nítidas,
+ *  título y subtítulo con efecto escritura, y barra inferior con IA in-situ + CTA Comprar ahora. */
 export function Projects() {
-  const [ref, seen] = useInView<HTMLElement>(0.2);
+  const [ref, seen] = useInView<HTMLElement>(0.18);
   const [live, setLive] = useState(0);
-  const [zoom, setZoom] = useState<number | null>(null);
 
   const modelos = useMemo(() => ORDEN.map((n) => MODELOS.find((m) => m.n === n)!), []);
-  const cards: WarpCard[] = useMemo(
+  const items: LiquidGlassCarouselItem[] = useMemo(
     () =>
       modelos.map((m) => ({
-        title: m.name,
-        value: String(m.n),
-        image: photo(m.n, "card"),
-        focalY: m.focalY,
-        glow: m.glow,
-        tag: m.code,
+        title: `${m.name} · ${m.code}`,
+        src: photo(m.n, "full"),
+        aspect: 0.78,
       })),
     [modelos],
   );
@@ -41,31 +35,31 @@ export function Projects() {
       id="nuevo"
       data-tone="dark"
       aria-label="Proyectos nuevos"
-      className="relative z-10 min-h-[100svh] w-full overflow-hidden bg-black px-4 pb-8 pt-24 sm:px-8"
+      className="relative z-10 flex min-h-[100svh] w-full flex-col justify-between overflow-hidden bg-black px-4 pb-6 pt-20 sm:px-8"
     >
-      {/* resplandor ambiental que toma el color de la foto tocada */}
+      {/* Resplandor ambiental sincronizado al color dominante del modelo activo */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-[75%] transition-[background] duration-700"
-        style={{ background: `radial-gradient(ellipse 70% 60% at 50% 100%, ${cur.glow}38, transparent 70%)` }}
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-[70%] transition-[background] duration-700"
+        style={{ background: `radial-gradient(ellipse 72% 58% at 50% 95%, ${cur.glow}2e, transparent 72%)` }}
       />
 
-      <div className="relative mx-auto flex max-w-[1500px] flex-col gap-4">
-        <header className="grid items-start gap-4 md:grid-cols-[1fr_auto_1fr] md:gap-8">
+      <div className="relative mx-auto flex w-full max-w-[1520px] flex-1 flex-col justify-between gap-3">
+        <header className="grid items-start gap-3 md:grid-cols-[1fr_auto_1fr] md:gap-8">
           <Typed
             as="h2"
             start={seen}
-            speed={26}
+            speed={16}
             segments={mdSegs("**Lo nuevo** que ya está **en terreno.**")}
             boldClass="font-bold text-white"
             lightClass="font-normal text-white/80"
-            className="text-[clamp(1.6rem,2.6vw,2.4rem)] leading-tight tracking-[-0.03em] md:col-start-1"
+            className="text-[clamp(1.65rem,2.7vw,2.45rem)] leading-tight tracking-[-0.03em] md:col-start-1"
           />
           <div className="hidden md:block" />
           <Typed
             as="p"
             start={seen}
-            speed={16}
+            speed={10}
             segments={[
               {
                 text: "Cada entrega nace desde cero: tela, patronaje e impresión de alta precisión hechos en Venezuela para rendir de verdad.",
@@ -75,8 +69,21 @@ export function Projects() {
           />
         </header>
 
-        {/* IA personalizada + CTA */}
-        <div className="relative z-30 flex flex-col items-center justify-center gap-3 sm:flex-row">
+        {/* Carrusel Liquid Glass con fotos protagonistas a gran tamaño */}
+        <div className="relative h-[min(62svh,540px)] min-h-[390px] w-full overflow-hidden rounded-3xl">
+          <LiquidGlassCarousel
+            items={items}
+            panelHeight={500}
+            gap={22}
+            background="#000000"
+            entry={false}
+            onActiveChange={setLive}
+            className="h-full w-full"
+          />
+        </div>
+
+        {/* Barra inferior: IA personalizada + CTA Comprar ahora (estilo PDF pág. 4) */}
+        <div className="relative z-30 flex flex-col items-center justify-center gap-3 pt-1 sm:flex-row">
           <AskAssistant model={{ name: cur.name, code: cur.code }} />
           <GlowButton
             colors={NEON}
@@ -88,78 +95,7 @@ export function Projects() {
             Comprar ahora
           </GlowButton>
         </div>
-
-        <div className="relative h-[min(56svh,560px)] min-h-[420px] w-full">
-          <WarpCarousel
-            cards={cards}
-            autoplay
-            interval={4.2}
-            step={1}
-            background="#000000"
-            warp={0.5}
-            onLiveIndexChange={setLive}
-            onFrontClick={(i) => setZoom(i)}
-            ariaLabel="Modelos nuevos RangoT4"
-          />
-        </div>
-
-        <div className="flex flex-col items-center gap-1 text-center" aria-live="polite">
-          <span className="text-[11px] uppercase tracking-[0.3em] text-white/40">{cur.code} · Serie {cur.series}</span>
-          <Typed
-            key={cur.n}
-            as="p"
-            start={seen}
-            speed={30}
-            segments={[{ text: cur.name, bold: true }]}
-            boldClass="font-semibold text-white"
-            className="min-w-[8ch] text-xl tracking-tight"
-          />
-        </div>
       </div>
-
-      {createPortal(
-        <AnimatePresence>
-          {zoom !== null && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 z-[70] flex items-center justify-center bg-black/90 p-4 backdrop-blur-md"
-              role="dialog"
-              aria-modal="true"
-              aria-label={modelos[zoom].name}
-              onClick={() => setZoom(null)}
-            >
-              <div className="flex max-h-full flex-col items-center gap-4" onClick={(e) => e.stopPropagation()}>
-                <img
-                  src={photo(modelos[zoom].n, "full")}
-                  alt={`${modelos[zoom].name} ${modelos[zoom].code}`}
-                  className="max-h-[78svh] w-auto rounded-2xl"
-                />
-                <div className="flex items-center gap-3">
-                  <GlowButton
-                    colors={NEON}
-                    onClick={() =>
-                      window.open(waLink(`Hola RangoT4, quiero comprar el modelo ${modelos[zoom].name} (${modelos[zoom].code}).`), "_blank", "noopener")
-                    }
-                  >
-                    Comprar ahora
-                  </GlowButton>
-                  <button
-                    type="button"
-                    onClick={() => setZoom(null)}
-                    aria-label="Cerrar"
-                    className="grid size-11 place-items-center rounded-full border border-white/25 text-white hover:bg-white/10"
-                  >
-                    <X className="size-4" />
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>,
-        document.body,
-      )}
     </section>
   );
 }

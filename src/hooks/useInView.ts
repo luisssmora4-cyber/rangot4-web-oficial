@@ -25,3 +25,16 @@ export function useInView<T extends HTMLElement>(threshold = 0.35) {
 /** Lista de nombres de modelo / frases: ¿el usuario prefiere menos movimiento? */
 export const prefersReducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Devuelve true solo mientras el elemento está visible en viewport (pausa animaciones offscreen). */
+export function useVisible<T extends HTMLElement>(ref: React.RefObject<T | null>) {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => setVisible(e.isIntersecting), { threshold: 0.01 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [ref]);
+  return visible;
+}

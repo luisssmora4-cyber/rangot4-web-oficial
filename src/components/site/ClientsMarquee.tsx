@@ -2,9 +2,9 @@ import { useEffect, useRef } from "react";
 import { CLIENTES } from "@/data/site";
 import { asset } from "@/lib/utils";
 
-/** Logos en movimiento constante de izquierda a derecha sobre el fondo claro de Quiénes somos.
- *  El del centro luce con colores vivos; los de los laterales bajan saturación y opacidad.
- *  Al poner el cursor encima de uno, la cinta se detiene y ese logo se agranda y cobra color pleno. */
+/** Logos en movimiento constante de izquierda a derecha en blanco y negro (monocromáticos):
+ *  el del centro cobra mayor nitidez y contraste; los laterales se desvanecen suavemente.
+ *  Al poner el cursor encima de uno, la cinta se detiene y el logo se agranda. */
 export function ClientsMarquee() {
   const wrap = useRef<HTMLDivElement>(null);
   const items = [...CLIENTES, ...CLIENTES];
@@ -26,14 +26,14 @@ export function ClientsMarquee() {
         const hovered = el.parentElement?.matches(":hover");
         if (hovered) {
           el.style.opacity = "1";
-          el.style.filter = "saturate(1.1) drop-shadow(0 2px 6px rgba(0,0,0,0.14))";
+          el.style.filter = "grayscale(100%) contrast(1.25) brightness(0.85)";
           return;
         }
         const b = el.getBoundingClientRect();
         const d = Math.min(1, Math.abs(b.left + b.width / 2 - cx) / half);
-        const k = Math.pow(1 - d, 1.35); // 1 en el centro → 0 en los bordes
-        el.style.opacity = String(0.14 + 0.86 * k);
-        el.style.filter = `saturate(${0.12 + 0.96 * k}) drop-shadow(0 1px 2px rgba(0,0,0,${(0.08 + 0.1 * k).toFixed(2)}))`;
+        const k = Math.pow(1 - d, 1.35);
+        el.style.opacity = String(0.16 + 0.78 * k);
+        el.style.filter = `grayscale(100%) contrast(${(0.95 + 0.25 * k).toFixed(2)}) brightness(${(0.95 - 0.1 * k).toFixed(2)})`;
       });
       raf = requestAnimationFrame(loop);
     };
@@ -76,7 +76,7 @@ export function ClientsMarquee() {
               alt={i < CLIENTES.length ? c.name : ""}
               loading="lazy"
               draggable={false}
-              style={{ height: c.h }}
+              style={{ height: c.h, filter: "grayscale(100%)" }}
               className="w-auto max-w-none origin-center transition-transform duration-300 ease-out group-hover:scale-[1.2]"
             />
           </div>

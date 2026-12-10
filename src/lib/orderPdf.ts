@@ -23,6 +23,7 @@ export interface OrderPdfData {
   items: CartItem[];
   manualModelCode: string;
   manualModelName: string;
+  manualModelImage?: string | null;
   manualQty: number;
   selectedSizes: string[];
   colorOverrides: Record<string, ModelColorOverride>;
@@ -31,6 +32,8 @@ export interface OrderPdfData {
   notes: string;
   estimatedTotal: number;
   signature?: SignaturePayload | null;
+  /** Miniaturas precargadas como JPEG DataURL por código de modelo para incrustarlas dentro del PDF */
+  productImages?: Record<string, string>;
 }
 
 function fmtUSD(v: number) {
@@ -46,8 +49,65 @@ function safeAddImage(doc: jsPDF, dataUrl: string, x: number, y: number, w: numb
   }
 }
 
-/** Construye el documento jsPDF completo con facturación agrupada, paletas de sublimación,
- *  ficha de 5 zonas (cm + grados militares + orientación de mangas) y bloque de firma digital. */
+/** Convierte cualquier imagen local (WebP/PNG/JPG) en JPEG DataURL limpio listo para incrustar en jsPDF */
+function loadUrlAsJpeg(src: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    if (!src) return resolve(null);
+    if (src.startsWith("data:image/jpeg") || src.startsWith("data:image/png")) return resolve(src);
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => {
+      try {
+        const cw = 200;
+        const ch = 240;
+        const c = document.createElement("canvas");
+        c.width = cw;
+        c.height = ch;
+        const ctx = c.getContext("2d");
+        if (!ctx) return resolve(null);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, cw, ch);
+        const iw = Math.max(1, img.naturalWidth);
+        const ih = Math.max(1, img.naturalHeight);
+        const scale = Math.min((cw - 12) / iw, (ch - 12) / ih);
+        const dw = iw * scale;
+        const dh = ih * scale;
+        ctx.drawImage(img, (cw - dw) / 2, (ch - dh) / 2, dw, dh);
+        resolve(c.toDataURL("image/jpeg", 0.9));
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+/** Precarga todas las fotos reales de chaquetas/calzados/texturas del pedido para incrustarlas en el PDF final */
+export async function preloadOrderPdfImages(data: OrderPdfData): Promise<Record<string, string>> {
+  const entries: [string, string][] = [];
+  const seen = new Set<string>();
+  for (const it of data.items) {
+    if (it.image && !seen.has(it.code)) {
+      seen.add(it.code);
+      entries.push([it.code, it.image]);
+    }
+  }
+  if (entries.length === 0 && data.manualModelImage) {
+    entries.push([data.manualModelCode, data.manualModelImage]);
+  }
+  const results = await Promise.all(
+    entries.map(async ([code, src]) => [code, await loadUrlAsJpeg(src)] as const),
+  );
+  const map: Record<string, string> = {};
+  for (const [code, dataUrl] of results) {
+    if (dataUrl) map[code] = dataUrl;
+  }
+  return map;
+}
+
+/** Construye el documento jsPDF completo con fotos reales de las prendas seleccionadas, facturación agrupada,
+ *  paletas de sublimación, ficha de 5 zonas (cm + grados militares + orientación de mangas) y bloque de firma digital. */
 export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const W = doc.internal.pageSize.getWidth();
@@ -133,12 +193,12 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
 
   y += 24;
 
-  // === 2. PRENDAS, TALLAS Y PALETA DE COLORES ===
-  ensureSpace(40);
+  // === 2. PRENDAS (CON FOTO REAL DE REFERENCIA), TALLAS Y PALETA DE COLORES ===
+  ensureSpace(44);
   doc.setTextColor(15, 15, 18);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(10.5);
-  doc.text("2. PRENDAS, TALLAS Y PALETA DE SUBLIMACIÓN", M, y);
+  doc.text("2. PRENDAS SELECCIONADAS, TALLAS Y PALETA DE SUBLIMACIÓN", M, y);
   doc.setDrawColor(220, 222, 228);
   doc.line(M, y + 2, W - M, y + 2);
   y += 7;
@@ -148,11 +208,12 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
   doc.setFontSize(8);
   doc.setFont("helvetica", "bold");
   doc.setTextColor(65, 67, 74);
-  doc.text("CÓDIGO / MODELO", M + 2.5, y + 4.8);
-  doc.text("DESGLOSE DE TALLAS", M + 66, y + 4.8);
-  doc.text("UDS", M + 138, y + 4.8);
+  doc.text("FOTO", M + 3, y + 4.8);
+  doc.text("CÓDIGO / MODELO", M + 22, y + 4.8);
+  doc.text("DESGLOSE DE TALLAS", M + 82, y + 4.8);
+  doc.text("UDS", M + 142, y + 4.8);
   doc.text("SUBTOTAL", W - M - 2.5, y + 4.8, { align: "right" });
-  y += 10.5;
+  y += 10;
 
   const modelList =
     grouped.length > 0
@@ -163,43 +224,59 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
             name: data.manualModelName,
             totalQty: data.manualQty,
             subtotal: data.estimatedTotal,
-            entries: data.selectedSizes.map((s) => ({ size: s, qty: Math.max(1, Math.round(data.manualQty / Math.max(1, data.selectedSizes.length))) })),
+            entries: data.selectedSizes.map((s) => ({
+              size: s,
+              qty: Math.max(1, Math.round(data.manualQty / Math.max(1, data.selectedSizes.length))),
+            })),
           },
         ];
 
   for (const m of modelList) {
-    ensureSpace(22);
+    ensureSpace(26);
+    const thumbData = data.productImages?.[m.code];
+
+    // Recuadro blanco limpio con la foto real de referencia de la prenda seleccionada
+    doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(218, 220, 226);
+    doc.roundedRect(M + 1, y - 2.5, 16, 19, 1.5, 1.5, "FD");
+    if (thumbData) {
+      safeAddImage(doc, thumbData, M + 2, y - 1.5, 14, 17);
+    } else {
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(6.2);
+      doc.setTextColor(150, 152, 160);
+      doc.text(m.code.slice(0, 10), M + 9, y + 7.5, { align: "center" });
+    }
+
     const sizeText = m.entries.map((e) => `${e.size} (${e.qty})`).join(" · ");
-    const sizeLines = doc.splitTextToSize(sizeText, 68);
+    const sizeLines = doc.splitTextToSize(sizeText, 56);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8.8);
     doc.setTextColor(18, 18, 22);
-    doc.text(`${m.code} · ${m.name}`.slice(0, 34), M + 2.5, y);
+    doc.text(`${m.code} · ${m.name}`.slice(0, 32), M + 22, y + 2);
 
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(8.2);
+    doc.setFontSize(8.1);
     doc.setTextColor(45, 47, 54);
-    doc.text(sizeLines, M + 66, y);
+    doc.text(sizeLines, M + 82, y + 2);
 
     doc.setFont("helvetica", "bold");
-    doc.text(String(m.totalQty), M + 138, y);
-    doc.text(fmtUSD(m.subtotal), W - M - 2.5, y, { align: "right" });
+    doc.text(String(m.totalQty), M + 142, y + 2);
+    doc.text(fmtUSD(m.subtotal), W - M - 2.5, y + 2, { align: "right" });
 
-    const rowH = Math.max(6, sizeLines.length * 4.2);
-    y += rowH;
-
-    // Paleta de sublimación para este modelo (estándar o tono aprobado ajustado para este pedido)
+    // Paleta de sublimación debajo del nombre (a la derecha de la foto)
     const cfg = getProductColorConfig(m.code);
     const override = data.colorOverrides[m.code];
     const activeSwatches = override ? override.swatches : cfg.basePalette;
-    const toneTag = override ? `Tono ajustado para pedido: ${override.label}` : `Paleta base oficial: ${cfg.colorFamily}`;
+    const toneTag = override ? `Tono pedido: ${override.label}` : `Paleta base: ${cfg.colorFamily}`;
 
-    doc.setFontSize(7.5);
+    const palY = y + Math.max(9, sizeLines.length * 4.2 + 4);
+    doc.setFontSize(7.3);
     doc.setFont("helvetica", "italic");
     doc.setTextColor(95, 98, 106);
-    doc.text(toneTag, M + 2.5, y + 1);
+    doc.text(toneTag.slice(0, 36), M + 22, palY);
 
-    let sx = M + 84;
+    let sx = M + 82;
     for (const sw of activeSwatches.slice(0, 4)) {
       const hex = sw.hex.replace("#", "");
       const r = parseInt(hex.slice(0, 2), 16) || 30;
@@ -207,17 +284,18 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
       const b = parseInt(hex.slice(4, 6), 16) || 30;
       doc.setFillColor(r, g, b);
       doc.setDrawColor(190, 192, 198);
-      doc.rect(sx, y - 2, 3.2, 3.2, "FD");
+      doc.rect(sx, palY - 2.6, 3.0, 3.0, "FD");
       doc.setFont("helvetica", "normal");
-      doc.setFontSize(6.8);
+      doc.setFontSize(6.6);
       doc.setTextColor(65, 67, 74);
-      doc.text(sw.name.slice(0, 13), sx + 4.2, y + 0.6);
+      doc.text(sw.name.slice(0, 12), sx + 3.8, palY);
       sx += 24;
     }
 
+    const blockH = Math.max(21, palY - y + 5.5);
     doc.setDrawColor(235, 236, 240);
-    doc.line(M, y + 3.5, W - M, y + 3.5);
-    y += 7.5;
+    doc.line(M, y + blockH - 2.5, W - M, y + blockH - 2.5);
+    y += blockH + 1;
   }
 
   // Bloque total facturación

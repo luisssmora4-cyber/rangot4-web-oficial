@@ -3,6 +3,7 @@ import { asset } from "@/lib/utils";
 export const MAX_ORDER_QTY = 5000;
 export const ADULT_SIZES = ["XS", "S", "M", "L", "XL", "2XL", "3XL"] as const;
 export const KID_SIZES = ["6", "8", "10", "12", "14", "16"] as const;
+export const SHOE_SIZES = ["36", "37", "38", "39", "40", "41", "42", "43", "44", "45"] as const;
 
 export interface ColorSwatch {
   name: string;
@@ -16,359 +17,718 @@ export interface ToneVariant {
   swatches: ColorSwatch[];
 }
 
+export type JacketSubType = "cortaviento" | "cuello-mao" | "cuello-presentacion";
+export type ShirtSubType = "manga-corta" | "manga-larga" | "sin-manga";
+
 export interface CatalogProduct {
   id: string;
   code: string;
   name: string;
   category: string;
+  subType?: JacketSubType | ShirtSubType;
   description: string;
   price: number;
   rating: number;
   sizes: string[];
-  frontImage: string;
-  /** Dejado en null hasta cargar las fotos reales de espalda en Drive (02_ESPALDA) */
+  frontImage: string | null;
   backImage: string | null;
-  /** Dejado en null hasta cargar las tomas macro reales en Drive (03_DETALLE_ZOOM) */
   zoomImage: string | null;
-  /** Paleta de sublimación oficial preestablecida por RangoT4 */
   colorFamily: string;
   basePalette: ColorSwatch[];
-  /** Tonos alternativos permitidos dentro de la misma familia cromática del modelo */
   allowedTones: ToneVariant[];
 }
 
-export const CATALOGO_MODELOS: CatalogProduct[] = [
-  {
-    id: "chq-018",
-    code: "R4-CHQ-018",
-    name: "Amazonas Élite",
-    category: "Camufladas",
-    description: "Cortaviento micro-ripstop sublimado 4K. Resistente al roce y lavados.",
+/* ============================================================================
+   PALETAS BASE REUTILIZABLES PARA FAMILIAS CROMÁTICAS (SUBLIMACIÓN RANGOT4)
+   ============================================================================ */
+const PALETTE_DARK: { base: ColorSwatch[]; tones: ToneVariant[] } = {
+  base: [
+    { name: "Negro Obsidiana", hex: "#0e0f12", code: "PMS Black 6 C" },
+    { name: "Grafito Oscuro", hex: "#2a2e35", code: "PMS 432 C" },
+    { name: "Acero Táctico", hex: "#525864", code: "PMS 431 C" },
+    { name: "Titanio", hex: "#8e95a3", code: "PMS 429 C" },
+  ],
+  tones: [
+    {
+      id: "original",
+      label: "Oscuro Original (Estándar)",
+      swatches: [
+        { name: "Negro Obsidiana", hex: "#0e0f12", code: "PMS Black 6 C" },
+        { name: "Grafito Oscuro", hex: "#2a2e35", code: "PMS 432 C" },
+        { name: "Acero Táctico", hex: "#525864", code: "PMS 431 C" },
+        { name: "Titanio", hex: "#8e95a3", code: "PMS 429 C" },
+      ],
+    },
+    {
+      id: "carbon-stealth",
+      label: "Carbón Puro Stealth",
+      swatches: [
+        { name: "Negro Jet", hex: "#09090b", code: "PMS Black C" },
+        { name: "Carbón Mate", hex: "#1b1c20", code: "PMS 426 C" },
+        { name: "Plomo Medio", hex: "#3d4047", code: "PMS 425 C" },
+        { name: "Humo", hex: "#6d717a", code: "PMS 424 C" },
+      ],
+    },
+    {
+      id: "acero-frio",
+      label: "Acero Frío Urbano",
+      swatches: [
+        { name: "Pizarra Oscura", hex: "#1c2430", code: "PMS 539 C" },
+        { name: "Gris Azulado", hex: "#3d4a5c", code: "PMS 5405 C" },
+        { name: "Plata Oscura", hex: "#768496", code: "PMS 5425 C" },
+        { name: "Hielo Mate", hex: "#c3ccd6", code: "PMS 5445 C" },
+      ],
+    },
+  ],
+};
+
+const PALETTE_BLUE: { base: ColorSwatch[]; tones: ToneVariant[] } = {
+  base: [
+    { name: "Azul Marino", hex: "#0f2347", code: "PMS 282 C" },
+    { name: "Azul Naval", hex: "#1c4587", code: "PMS 287 C" },
+    { name: "Acero Celeste", hex: "#5b89c4", code: "PMS 279 C" },
+    { name: "Blanco Técnico", hex: "#f2f5f9", code: "PMS Cool Gray 1" },
+  ],
+  tones: [
+    {
+      id: "original",
+      label: "Azul Naval Original (Estándar)",
+      swatches: [
+        { name: "Azul Marino", hex: "#0f2347", code: "PMS 282 C" },
+        { name: "Azul Naval", hex: "#1c4587", code: "PMS 287 C" },
+        { name: "Acero Celeste", hex: "#5b89c4", code: "PMS 279 C" },
+        { name: "Blanco Técnico", hex: "#f2f5f9", code: "PMS Cool Gray 1" },
+      ],
+    },
+    {
+      id: "azul-cobalto",
+      label: "Azul Cobalto Institucional",
+      swatches: [
+        { name: "Cobalto Base", hex: "#16388f", code: "PMS 286 C" },
+        { name: "Azul Real", hex: "#2563eb", code: "PMS 2728 C" },
+        { name: "Cielo Táctico", hex: "#6aa2f5", code: "PMS 278 C" },
+        { name: "Marino Noche", hex: "#0b1933", code: "PMS 289 C" },
+      ],
+    },
+    {
+      id: "azul-petroleo",
+      label: "Azul Petróleo Oscuro",
+      swatches: [
+        { name: "Petróleo", hex: "#103242", code: "PMS 3035 C" },
+        { name: "Atlántico", hex: "#1f5a73", code: "PMS 308 C" },
+        { name: "Niebla Marina", hex: "#6593a6", code: "PMS 549 C" },
+        { name: "Pizarra", hex: "#171d22", code: "PMS 433 C" },
+      ],
+    },
+  ],
+};
+
+const PALETTE_GREEN: { base: ColorSwatch[]; tones: ToneVariant[] } = {
+  base: [
+    { name: "Verde Selva", hex: "#284426", code: "PMS 5747 C" },
+    { name: "Oliva Táctico", hex: "#4d5e35", code: "PMS 5753 C" },
+    { name: "Musgo Militar", hex: "#6f7f4e", code: "PMS 5763 C" },
+    { name: "Carbón Mate", hex: "#161816", code: "PMS Black 6 C" },
+  ],
+  tones: [
+    {
+      id: "original",
+      label: "Verde Selva Original (Estándar)",
+      swatches: [
+        { name: "Verde Selva", hex: "#284426", code: "PMS 5747 C" },
+        { name: "Oliva Táctico", hex: "#4d5e35", code: "PMS 5753 C" },
+        { name: "Musgo Militar", hex: "#6f7f4e", code: "PMS 5763 C" },
+        { name: "Carbón Mate", hex: "#161816", code: "PMS Black 6 C" },
+      ],
+    },
+    {
+      id: "bosque-profundo",
+      label: "Verde Bosque Profundo",
+      swatches: [
+        { name: "Bosque Oscuro", hex: "#163020", code: "PMS 3435 C" },
+        { name: "Pino Táctico", hex: "#2b5239", code: "PMS 343 C" },
+        { name: "Salvia Seca", hex: "#54735a", code: "PMS 5555 C" },
+        { name: "Negro Táctico", hex: "#111312", code: "PMS Black C" },
+      ],
+    },
+    {
+      id: "oliva-comando",
+      label: "Oliva Comando Claro",
+      swatches: [
+        { name: "Oliva Base", hex: "#5a6b3b", code: "PMS 575 C" },
+        { name: "Verde Liquen", hex: "#84945c", code: "PMS 5773 C" },
+        { name: "Tierra Seca", hex: "#6a5c44", code: "PMS 7531 C" },
+        { name: "Grafito", hex: "#252824", code: "PMS 447 C" },
+      ],
+    },
+  ],
+};
+
+const PALETTE_LIGHT: { base: ColorSwatch[]; tones: ToneVariant[] } = {
+  base: [
+    { name: "Blanco Nieve", hex: "#f5f7fa", code: "PMS White" },
+    { name: "Gris Hielo", hex: "#cfd7e3", code: "PMS Cool Gray 2" },
+    { name: "Arena Táctica", hex: "#c7b18a", code: "PMS 7502 C" },
+    { name: "Carbón", hex: "#1d2128", code: "PMS 433 C" },
+  ],
+  tones: [
+    {
+      id: "original",
+      label: "Claro / Arena Original (Estándar)",
+      swatches: [
+        { name: "Blanco Nieve", hex: "#f5f7fa", code: "PMS White" },
+        { name: "Gris Hielo", hex: "#cfd7e3", code: "PMS Cool Gray 2" },
+        { name: "Arena Táctica", hex: "#c7b18a", code: "PMS 7502 C" },
+        { name: "Carbón", hex: "#1d2128", code: "PMS 433 C" },
+      ],
+    },
+    {
+      id: "perla-suave",
+      label: "Perla & Titanio Suave",
+      swatches: [
+        { name: "Blanco Perla", hex: "#f4f2ee", code: "PMS Warm Gray 1" },
+        { name: "Piedra Clara", hex: "#d6d3cd", code: "PMS Warm Gray 3" },
+        { name: "Titanio Medio", hex: "#949088", code: "PMS Warm Gray 8" },
+        { name: "Grafito Cálido", hex: "#353330", code: "PMS 411 C" },
+      ],
+    },
+  ],
+};
+
+const PALETTE_RED: { base: ColorSwatch[]; tones: ToneVariant[] } = {
+  base: [
+    { name: "Rojo Escarlata", hex: "#b91c1c", code: "PMS 186 C" },
+    { name: "Vinotinto Pro", hex: "#681322", code: "PMS 209 C" },
+    { name: "Carmesí Táctico", hex: "#991b1b", code: "PMS 187 C" },
+    { name: "Negro Mate", hex: "#121215", code: "PMS Black 6 C" },
+  ],
+  tones: [
+    {
+      id: "original",
+      label: "Rojo / Vinotinto Original (Estándar)",
+      swatches: [
+        { name: "Rojo Escarlata", hex: "#b91c1c", code: "PMS 186 C" },
+        { name: "Vinotinto Pro", hex: "#681322", code: "PMS 209 C" },
+        { name: "Carmesí Táctico", hex: "#991b1b", code: "PMS 187 C" },
+        { name: "Negro Mate", hex: "#121215", code: "PMS Black 6 C" },
+      ],
+    },
+    {
+      id: "vinotinto-soberano",
+      label: "Vinotinto Profundo",
+      swatches: [
+        { name: "Vinotinto Oscuro", hex: "#4a0e19", code: "PMS 504 C" },
+        { name: "Borgoña", hex: "#7a1628", code: "PMS 208 C" },
+        { name: "Granate", hex: "#9e2438", code: "PMS 201 C" },
+        { name: "Obsidiana", hex: "#101013", code: "PMS Black C" },
+      ],
+    },
+    {
+      id: "rojo-vivo",
+      label: "Rojo Deportivo Intenso",
+      swatches: [
+        { name: "Rojo Fuego", hex: "#dc2626", code: "PMS 485 C" },
+        { name: "Carmín", hex: "#991b1b", code: "PMS 187 C" },
+        { name: "Grafito", hex: "#27272a", code: "PMS 432 C" },
+        { name: "Negro Puro", hex: "#09090b", code: "PMS Black C" },
+      ],
+    },
+  ],
+};
+
+function makeCV(
+  code: string,
+  name: string,
+  category: string,
+  description: string,
+  colorFamily: string,
+  pal: { base: ColorSwatch[]; tones: ToneVariant[] },
+  rating = 4.9,
+): CatalogProduct {
+  return {
+    id: code.toLowerCase(),
+    code,
+    name,
+    category,
+    subType: "cortaviento",
+    description,
     price: 55.99,
-    rating: 4.9,
-    sizes: ["XS", "S", "M", "L", "XL", "2XL", "3XL"],
-    frontImage: asset("images/catalogo/02_R4-CHQ-018_AMAZONAS_ELITE_FRENTE.webp"),
+    rating,
+    sizes: [...ADULT_SIZES],
+    frontImage: asset(`images/catalogo/cv/${code}.webp`),
     backImage: null,
     zoomImage: null,
-    colorFamily: "Verde Selva",
-    basePalette: [
-      { name: "Verde Selva", hex: "#284426", code: "PMS 5747 C" },
-      { name: "Oliva Táctico", hex: "#4d5e35", code: "PMS 5753 C" },
-      { name: "Musgo Militar", hex: "#6f7f4e", code: "PMS 5763 C" },
-      { name: "Carbón Mate", hex: "#161816", code: "PMS Black 6 C" },
-    ],
-    allowedTones: [
-      {
-        id: "original",
-        label: "Verde Selva Original (Estándar)",
-        swatches: [
-          { name: "Verde Selva", hex: "#284426", code: "PMS 5747 C" },
-          { name: "Oliva Táctico", hex: "#4d5e35", code: "PMS 5753 C" },
-          { name: "Musgo Militar", hex: "#6f7f4e", code: "PMS 5763 C" },
-          { name: "Carbón Mate", hex: "#161816", code: "PMS Black 6 C" },
-        ],
-      },
-      {
-        id: "bosque-profundo",
-        label: "Verde Bosque Profundo",
-        swatches: [
-          { name: "Bosque Oscuro", hex: "#163020", code: "PMS 3435 C" },
-          { name: "Pino Táctico", hex: "#2b5239", code: "PMS 343 C" },
-          { name: "Salvia Seca", hex: "#54735a", code: "PMS 5555 C" },
-          { name: "Negro Táctico", hex: "#111312", code: "PMS Black C" },
-        ],
-      },
-      {
-        id: "oliva-comando",
-        label: "Oliva Comando Claro",
-        swatches: [
-          { name: "Oliva Base", hex: "#5a6b3b", code: "PMS 575 C" },
-          { name: "Verde Liquen", hex: "#84945c", code: "PMS 5773 C" },
-          { name: "Tierra Seca", hex: "#6a5c44", code: "PMS 7531 C" },
-          { name: "Grafito", hex: "#252824", code: "PMS 447 C" },
-        ],
-      },
-      {
-        id: "esmeralda-tactico",
-        label: "Esmeralda Nocturno",
-        swatches: [
-          { name: "Esmeralda Oscuro", hex: "#0f3d2e", code: "PMS 3305 C" },
-          { name: "Verde Operativo", hex: "#1f6b4e", code: "PMS 341 C" },
-          { name: "Jade Mate", hex: "#479474", code: "PMS 556 C" },
-          { name: "Obsidiana", hex: "#121515", code: "PMS 426 C" },
-        ],
-      },
-    ],
-  },
+    colorFamily,
+    basePalette: pal.base,
+    allowedTones: pal.tones,
+  };
+}
+
+/** 25 Chaquetas Cortaviento reales ordenadas por color:
+ *  Oscuros (001–008) → Azules (009–013) → Verdes (014–018) → Claros/Arena (019–020) → Rojos/Fuertes (021–025) */
+export const CATALOGO_MODELOS: CatalogProduct[] = [
+  // === 1. OSCUROS ===
+  makeCV("R4-CV-001", "Ónix Sigilo", "Oscuros", "Cortaviento micro-ripstop negro mate con trama geométrica tono sobre tono.", "Negro & Grafito", PALETTE_DARK, 5.0),
+  makeCV("R4-CV-002", "Mucubají Nocturno", "Oscuros", "Acabado carbón micro-hexagonal hidro-repelente con cierre blindado.", "Negro & Grafito", PALETTE_DARK, 4.9),
+  makeCV("R4-CV-003", "Grafito Comando", "Oscuros", "Camuflado táctico en grafito y negro carbón de alta definición 4K.", "Negro & Grafito", PALETTE_DARK, 4.9),
+  makeCV("R4-CV-004", "Tricolor Sigilo", "Oscuros", "Camo oscuro sobrio con destello tricolor táctico en manga izquierda.", "Negro & Tricolor", PALETTE_DARK, 5.0),
+  makeCV("R4-CV-005", "Ébano Tierra", "Oscuros", "Negro profundo con vetas orgánicas bronce oscuro y corte ergonómico.", "Ébano & Bronce", PALETTE_DARK, 4.9),
+  makeCV("R4-CV-006", "Sombra Carmesí", "Oscuros", "Camuflado negro mate con paneles laterales rojo carmesí de alto contraste.", "Negro & Carmesí", PALETTE_RED, 4.9),
+  makeCV("R4-CV-007", "Borgoña Nocturno", "Oscuros", "Degradado táctico desde negro superior hacia vinotinto oscuro granulado.", "Negro & Vinotinto", PALETTE_RED, 4.9),
+  makeCV("R4-CV-008", "Ávila Neblina", "Oscuros", "Degradado diagonal carbón hacia plata clara, ideal para equipos corporativos.", "Carbón & Plata", PALETTE_DARK, 4.9),
+
+  // === 2. AZULES ===
+  makeCV("R4-CV-009", "Atlántico Profundo", "Azules", "Azul marino oscuro con trazos vectoriales tono sobre tono y capucha técnica.", "Azul Naval", PALETTE_BLUE, 4.9),
+  makeCV("R4-CV-010", "Costa Naval Pro", "Azules", "Sublimado pixelado digital en azul rey y marino con protección cortaviento.", "Azul Naval", PALETTE_BLUE, 5.0),
+  makeCV("R4-CV-011", "Horizonte Celeste", "Azules", "Azul marino con haz diagonal eléctrico hacia celeste ártico ultraligero.", "Azul & Celeste", PALETTE_BLUE, 4.9),
+  makeCV("R4-CV-012", "Patria Impulso", "Azules", "Azul rey profundo atravesado por pinceladas dinámicas en tonos tricolor.", "Azul & Tricolor", PALETTE_BLUE, 5.0),
+  makeCV("R4-CV-013", "Estrellas Soberanas", "Azules", "Edición especial en azul real con arco de 8 estrellas y destello tricolor.", "Azul Soberano", PALETTE_BLUE, 5.0),
+
+  // === 3. VERDES ===
+  makeCV("R4-CV-014", "Selva Nocturna", "Verdes", "Camuflado bosque profundo en verde oscuro y negro para terreno exigente.", "Verde Selva", PALETTE_GREEN, 5.0),
+  makeCV("R4-CV-015", "Tepuy Sombrío", "Verdes", "Degradado negro táctico hacia verde musgo militar con costuras reforzadas.", "Verde Musgo", PALETTE_GREEN, 4.9),
+  makeCV("R4-CV-016", "Amazonas Élite", "Verdes", "Camuflado táctico selva en verde oliva y carbón resistente al roce y lavados.", "Verde Selva", PALETTE_GREEN, 4.9),
+  makeCV("R4-CV-017", "Orinoco Digital", "Verdes", "Trama digital en oliva, musgo y tierra seca de secado rápido.", "Oliva Digital", PALETTE_GREEN, 4.9),
+  makeCV("R4-CV-018", "Salvia Diagonal", "Verdes", "Verde salvia claro con franja diagonal negra y línea reflectiva sutil.", "Verde Salvia", PALETTE_GREEN, 4.8),
+
+  // === 4. CLAROS / ARENA & COLORES FUERTES ===
+  makeCV("R4-CV-019", "Sierra Nevada", "Claros", "Blanco ártico con trama angular gris hielo y cierre frontal contrastado.", "Blanco Ártico", PALETTE_LIGHT, 4.9),
+  makeCV("R4-CV-020", "Arena Blindada", "Claros", "Camuflado digital desierto en tonos arena y coyote para jornadas al aire libre.", "Arena Desierto", PALETTE_LIGHT, 5.0),
+  makeCV("R4-CV-021", "Volcán Carbón", "Fuertes", "Base negro mate atravesada por fractales rojo rubí de alto impacto.", "Negro & Rubí", PALETTE_RED, 4.9),
+  makeCV("R4-CV-022", "Furia Escarlata", "Fuertes", "Hombros negros fundidos sobre torso rojo escarlata texturizado 4K.", "Escarlata & Negro", PALETTE_RED, 4.9),
+  makeCV("R4-CV-023", "Vinotinto Táctico", "Fuertes", "Camuflado angular en vinotinto institucional y rojo profundo mate.", "Vinotinto", PALETTE_RED, 5.0),
+  makeCV("R4-CV-024", "Pulso Circuito", "Fuertes", "Diseño asimétrico negro y rojo vivo con gráfica cibernética de precisión.", "Rojo & Negro", PALETTE_RED, 4.9),
+  makeCV("R4-CV-025", "Fuego Vector", "Fuertes", "Rojo vibrante integral con cortes geométricos oscuros de alto impacto visual.", "Rojo Intenso", PALETTE_RED, 5.0),
+];
+
+/** Chaquetas Cuello Mao y Cuello Presentación (listas con estructura idéntica para añadir fotos luego) */
+export const CHAQUETAS_OTRAS: CatalogProduct[] = [
   {
-    id: "chq-077",
-    code: "R4-CHQ-077",
-    name: "Costa Naval Pro",
-    category: "Tácticas",
-    description: "Tejido técnico hidro-repelente con cierre frontal blindado y capucha ergonómica.",
+    id: "r4-cm-001",
+    code: "R4-CM-001",
+    name: "Cuello Mao Táctico",
+    category: "Cuello Mao",
+    subType: "cuello-mao",
+    description: "Chaqueta sin capucha con cuello mao estructurado, sublimación integral 4K y bolsillos ocultos.",
     price: 55.99,
     rating: 4.9,
-    sizes: ["XS", "S", "M", "L", "XL", "2XL", "3XL"],
-    frontImage: asset("images/catalogo/07_R4-CHQ-077_COSTA_NAVAL_PRO_FRENTE.webp"),
+    sizes: [...ADULT_SIZES],
+    frontImage: null,
+    backImage: null,
+    zoomImage: null,
+    colorFamily: "Personalizable",
+    basePalette: PALETTE_DARK.base,
+    allowedTones: PALETTE_DARK.tones,
+  },
+  {
+    id: "r4-cm-002",
+    code: "R4-CM-002",
+    name: "Cuello Mao Institucional",
+    category: "Cuello Mao",
+    subType: "cuello-mao",
+    description: "Corte ejecutivo y deportivo en tela micro-ripstop ideal para delegaciones y unidades.",
+    price: 55.99,
+    rating: 4.9,
+    sizes: [...ADULT_SIZES],
+    frontImage: null,
     backImage: null,
     zoomImage: null,
     colorFamily: "Azul Naval",
-    basePalette: [
-      { name: "Azul Marino", hex: "#0f2347", code: "PMS 282 C" },
-      { name: "Azul Naval", hex: "#1c4587", code: "PMS 287 C" },
-      { name: "Acero Celeste", hex: "#5b89c4", code: "PMS 279 C" },
-      { name: "Blanco Técnico", hex: "#f2f5f9", code: "PMS Cool Gray 1" },
-    ],
-    allowedTones: [
-      {
-        id: "original",
-        label: "Azul Naval Original (Estándar)",
-        swatches: [
-          { name: "Azul Marino", hex: "#0f2347", code: "PMS 282 C" },
-          { name: "Azul Naval", hex: "#1c4587", code: "PMS 287 C" },
-          { name: "Acero Celeste", hex: "#5b89c4", code: "PMS 279 C" },
-          { name: "Blanco Técnico", hex: "#f2f5f9", code: "PMS Cool Gray 1" },
-        ],
-      },
-      {
-        id: "azul-cobalto",
-        label: "Azul Cobalto Institucional",
-        swatches: [
-          { name: "Cobalto Base", hex: "#16388f", code: "PMS 286 C" },
-          { name: "Azul Real", hex: "#2563eb", code: "PMS 2728 C" },
-          { name: "Cielo Táctico", hex: "#6aa2f5", code: "PMS 278 C" },
-          { name: "Marino Noche", hex: "#0b1933", code: "PMS 289 C" },
-        ],
-      },
-      {
-        id: "azul-petroleo",
-        label: "Azul Petróleo Oscuro",
-        swatches: [
-          { name: "Petróleo", hex: "#103242", code: "PMS 3035 C" },
-          { name: "Atlántico", hex: "#1f5a73", code: "PMS 308 C" },
-          { name: "Niebla Marina", hex: "#6593a6", code: "PMS 549 C" },
-          { name: "Pizarra", hex: "#171d22", code: "PMS 433 C" },
-        ],
-      },
-      {
-        id: "azul-electrico",
-        label: "Azul Eléctrico Deportivo",
-        swatches: [
-          { name: "Marino Fuerte", hex: "#0d1f4d", code: "PMS 281 C" },
-          { name: "Azul Eléctrico", hex: "#0ea5e9", code: "PMS 299 C" },
-          { name: "Cian Frío", hex: "#38bdf8", code: "PMS 298 C" },
-          { name: "Blanco Puro", hex: "#ffffff", code: "PMS White" },
-        ],
-      },
-    ],
+    basePalette: PALETTE_BLUE.base,
+    allowedTones: PALETTE_BLUE.tones,
   },
   {
-    id: "chq-055",
-    code: "R4-CHQ-055",
-    name: "Arena Blindada",
-    category: "Camufladas",
-    description: "Corte táctico ligero de secado rápido para jornadas exigentes en terreno.",
+    id: "r4-cm-003",
+    code: "R4-CM-003",
+    name: "Cuello Mao Comando",
+    category: "Cuello Mao",
+    subType: "cuello-mao",
+    description: "Cierre completo reforzado con cuello alto limpio para lucir insignias y bordados.",
     price: 55.99,
     rating: 5.0,
-    sizes: ["XS", "S", "M", "L", "XL", "2XL", "3XL"],
-    frontImage: asset("images/catalogo/05_R4-CHQ-055_ARENA_BLINDADA_FRENTE.webp"),
+    sizes: [...ADULT_SIZES],
+    frontImage: null,
     backImage: null,
     zoomImage: null,
-    colorFamily: "Arena Desierto",
-    basePalette: [
-      { name: "Arena Táctica", hex: "#c7b18a", code: "PMS 7502 C" },
-      { name: "Tierra Coyote", hex: "#8e6f48", code: "PMS 7504 C" },
-      { name: "Caqui Mate", hex: "#a49473", code: "PMS 7503 C" },
-      { name: "Negro Terreno", hex: "#1b1a18", code: "PMS 419 C" },
-    ],
-    allowedTones: [
-      {
-        id: "original",
-        label: "Arena Blindada Original (Estándar)",
-        swatches: [
-          { name: "Arena Táctica", hex: "#c7b18a", code: "PMS 7502 C" },
-          { name: "Tierra Coyote", hex: "#8e6f48", code: "PMS 7504 C" },
-          { name: "Caqui Mate", hex: "#a49473", code: "PMS 7503 C" },
-          { name: "Negro Terreno", hex: "#1b1a18", code: "PMS 419 C" },
-        ],
-      },
-      {
-        id: "duna-clara",
-        label: "Duna Clara Solar",
-        swatches: [
-          { name: "Duna Suave", hex: "#dfd0b4", code: "PMS 7500 C" },
-          { name: "Arena Dorada", hex: "#c5a775", code: "PMS 466 C" },
-          { name: "Ocre Seco", hex: "#9c7c4f", code: "PMS 465 C" },
-          { name: "Café Oscuro", hex: "#3d2f22", code: "PMS 412 C" },
-        ],
-      },
-      {
-        id: "coyote-oscuro",
-        label: "Coyote Tierra Profunda",
-        swatches: [
-          { name: "Coyote Fuerte", hex: "#7c5f3b", code: "PMS 4645 C" },
-          { name: "Bronce Mate", hex: "#5a432a", code: "PMS 4625 C" },
-          { name: "Piedra Cálida", hex: "#a39178", code: "PMS 7530 C" },
-          { name: "Negro Carbón", hex: "#171513", code: "PMS Black 7 C" },
-        ],
-      },
-    ],
+    colorFamily: "Verde Selva",
+    basePalette: PALETTE_GREEN.base,
+    allowedTones: PALETTE_GREEN.tones,
   },
   {
-    id: "chq-042",
-    code: "R4-CHQ-042",
-    name: "Mucubají Nocturno",
-    category: "Tácticas",
-    description: "Acabado mate de alta definición, costuras reforzadas y bolsillos con cremallera.",
+    id: "r4-cm-004",
+    code: "R4-CM-004",
+    name: "Cuello Mao Vinotinto",
+    category: "Cuello Mao",
+    subType: "cuello-mao",
+    description: "Acabado sobrio en tonos vinotinto y carbón listo para personalización integral.",
     price: 55.99,
     rating: 4.9,
-    sizes: ["XS", "S", "M", "L", "XL", "2XL", "3XL"],
-    frontImage: asset("images/catalogo/04_R4-CHQ-042_MUCUBAJI_NOCTURNO_FRENTE.webp"),
+    sizes: [...ADULT_SIZES],
+    frontImage: null,
+    backImage: null,
+    zoomImage: null,
+    colorFamily: "Vinotinto",
+    basePalette: PALETTE_RED.base,
+    allowedTones: PALETTE_RED.tones,
+  },
+  {
+    id: "r4-cp-001",
+    code: "R4-CP-001",
+    name: "Presentación Oficial Élite",
+    category: "Cuello Presentación",
+    subType: "cuello-presentacion",
+    description: "Chaqueta de presentación con cuello doblado clásico para actos, viajes y representación.",
+    price: 55.99,
+    rating: 5.0,
+    sizes: [...ADULT_SIZES],
+    frontImage: null,
     backImage: null,
     zoomImage: null,
     colorFamily: "Negro & Grafito",
-    basePalette: [
-      { name: "Negro Obsidiana", hex: "#0e0f12", code: "PMS Black 6 C" },
-      { name: "Grafito Oscuro", hex: "#2a2e35", code: "PMS 432 C" },
-      { name: "Acero Táctico", hex: "#525864", code: "PMS 431 C" },
-      { name: "Titanio", hex: "#8e95a3", code: "PMS 429 C" },
-    ],
-    allowedTones: [
-      {
-        id: "original",
-        label: "Mucubají Nocturno Original (Estándar)",
-        swatches: [
-          { name: "Negro Obsidiana", hex: "#0e0f12", code: "PMS Black 6 C" },
-          { name: "Grafito Oscuro", hex: "#2a2e35", code: "PMS 432 C" },
-          { name: "Acero Táctico", hex: "#525864", code: "PMS 431 C" },
-          { name: "Titanio", hex: "#8e95a3", code: "PMS 429 C" },
-        ],
-      },
-      {
-        id: "carbon-puro",
-        label: "Carbón Puro Stealth",
-        swatches: [
-          { name: "Negro Jet", hex: "#09090b", code: "PMS Black C" },
-          { name: "Carbón Mate", hex: "#1b1c20", code: "PMS 426 C" },
-          { name: "Plomo Medio", hex: "#3d4047", code: "PMS 425 C" },
-          { name: "Humo", hex: "#6d717a", code: "PMS 424 C" },
-        ],
-      },
-      {
-        id: "acero-frio",
-        label: "Acero Frío Urbano",
-        swatches: [
-          { name: "Pizarra Oscura", hex: "#1c2430", code: "PMS 539 C" },
-          { name: "Gris Azulado", hex: "#3d4a5c", code: "PMS 5405 C" },
-          { name: "Plata Oscura", hex: "#768496", code: "PMS 5425 C" },
-          { name: "Hielo Mate", hex: "#c3ccd6", code: "PMS 5445 C" },
-        ],
-      },
-    ],
+    basePalette: PALETTE_DARK.base,
+    allowedTones: PALETTE_DARK.tones,
   },
   {
-    id: "chq-009",
-    code: "R4-CHQ-009",
-    name: "Sierra Nevada",
-    category: "Edición Especial",
-    description: "Sublimado integral en tonos árticos con protección cortaviento ultraligera.",
+    id: "r4-cp-002",
+    code: "R4-CP-002",
+    name: "Presentación Naval Pro",
+    category: "Cuello Presentación",
+    subType: "cuello-presentacion",
+    description: "Silueta limpia en azul marino de alta presencia con tejido transpirable premium.",
     price: 55.99,
-    rating: 4.8,
-    sizes: ["XS", "S", "M", "L", "XL", "2XL", "3XL"],
-    frontImage: asset("images/catalogo/01_R4-CHQ-009_SIERRA_NEVADA_FRENTE.webp"),
+    rating: 4.9,
+    sizes: [...ADULT_SIZES],
+    frontImage: null,
+    backImage: null,
+    zoomImage: null,
+    colorFamily: "Azul Naval",
+    basePalette: PALETTE_BLUE.base,
+    allowedTones: PALETTE_BLUE.tones,
+  },
+  {
+    id: "r4-cp-003",
+    code: "R4-CP-003",
+    name: "Presentación Deporte Militar",
+    category: "Cuello Presentación",
+    subType: "cuello-presentacion",
+    description: "Diseñada para delegaciones deportivas militares con ajuste ligero y secado rápido.",
+    price: 55.99,
+    rating: 5.0,
+    sizes: [...ADULT_SIZES],
+    frontImage: null,
+    backImage: null,
+    zoomImage: null,
+    colorFamily: "Verde Selva",
+    basePalette: PALETTE_GREEN.base,
+    allowedTones: PALETTE_GREEN.tones,
+  },
+  {
+    id: "r4-cp-004",
+    code: "R4-CP-004",
+    name: "Presentación Corporativa",
+    category: "Cuello Presentación",
+    subType: "cuello-presentacion",
+    description: "Estética impecable para empresas e instituciones con personalización en 5 zonas.",
+    price: 55.99,
+    rating: 4.9,
+    sizes: [...ADULT_SIZES],
+    frontImage: null,
     backImage: null,
     zoomImage: null,
     colorFamily: "Blanco Ártico",
-    basePalette: [
-      { name: "Blanco Nieve", hex: "#f5f7fa", code: "PMS White" },
-      { name: "Gris Hielo", hex: "#cfd7e3", code: "PMS Cool Gray 2" },
-      { name: "Plata Táctica", hex: "#8e9aad", code: "PMS Cool Gray 7" },
-      { name: "Carbón", hex: "#1d2128", code: "PMS 433 C" },
-    ],
-    allowedTones: [
-      {
-        id: "original",
-        label: "Blanco Ártico Original (Estándar)",
-        swatches: [
-          { name: "Blanco Nieve", hex: "#f5f7fa", code: "PMS White" },
-          { name: "Gris Hielo", hex: "#cfd7e3", code: "PMS Cool Gray 2" },
-          { name: "Plata Táctica", hex: "#8e9aad", code: "PMS Cool Gray 7" },
-          { name: "Carbón", hex: "#1d2128", code: "PMS 433 C" },
-        ],
-      },
-      {
-        id: "glaciar-azul",
-        label: "Glaciar Azul Frío",
-        swatches: [
-          { name: "Blanco Puro", hex: "#ffffff", code: "PMS White" },
-          { name: "Celeste Glaciar", hex: "#cfe2f3", code: "PMS 2707 C" },
-          { name: "Azul Niebla", hex: "#7ea1c4", code: "PMS 542 C" },
-          { name: "Marino Frío", hex: "#1f3247", code: "PMS 534 C" },
-        ],
-      },
-      {
-        id: "perla-titanio",
-        label: "Perla & Titanio Suave",
-        swatches: [
-          { name: "Blanco Perla", hex: "#f4f2ee", code: "PMS Warm Gray 1" },
-          { name: "Piedra Clara", hex: "#d6d3cd", code: "PMS Warm Gray 3" },
-          { name: "Titanio Medio", hex: "#949088", code: "PMS Warm Gray 8" },
-          { name: "Grafito Cálido", hex: "#353330", code: "PMS 411 C" },
-        ],
-      },
-    ],
+    basePalette: PALETTE_LIGHT.base,
+    allowedTones: PALETTE_LIGHT.tones,
   },
+];
+
+/** Calzado Deportivo A1WIN ($45,99) con las 4 variantes de color dentro de la misma cápsula */
+export interface SneakerVariant {
+  id: string;
+  code: string;
+  label: string;
+  shortLabel: string;
+  upperHex: string;
+  soleHex: string;
+  tintHex: string;
+  image: string;
+  swatches: ColorSwatch[];
+}
+
+export const CALZADO_A1WIN = {
+  id: "a1win-pro",
+  name: "Calzado A1WIN Pro",
+  description: "Tejido knit ultraligero transpirable, suela ergonómica antideslizante y confort diario o deportivo.",
+  price: 45.99,
+  rating: 4.9,
+  sizes: [...SHOE_SIZES],
+  variants: [
+    {
+      id: "negro-negra",
+      code: "R4-A1W-NN",
+      label: "Negro · Suela Negra",
+      shortLabel: "Negro / Negra",
+      upperHex: "#141518",
+      soleHex: "#141518",
+      tintHex: "#27272a",
+      image: asset("images/calzado/a1win-negro-suela-negra.webp"),
+      swatches: [
+        { name: "Knit Negro", hex: "#141518", code: "A1W-BK" },
+        { name: "Suela Negra", hex: "#1d1e22", code: "SOLE-BK" },
+      ],
+    },
+    {
+      id: "negro-blanca",
+      code: "R4-A1W-NB",
+      label: "Negro · Suela Blanca",
+      shortLabel: "Negro / Blanca",
+      upperHex: "#141518",
+      soleHex: "#f8fafc",
+      tintHex: "#3f3f46",
+      image: asset("images/calzado/a1win-negro-suela-blanca.webp"),
+      swatches: [
+        { name: "Knit Negro", hex: "#141518", code: "A1W-BK" },
+        { name: "Suela Blanca", hex: "#f8fafc", code: "SOLE-WH" },
+      ],
+    },
+    {
+      id: "blanco-negra",
+      code: "R4-A1W-BN",
+      label: "Blanco · Suela Negra",
+      shortLabel: "Blanco / Negra",
+      upperHex: "#f1f5f9",
+      soleHex: "#141518",
+      tintHex: "#94a3b8",
+      image: asset("images/calzado/a1win-blanco-suela-negra.webp"),
+      swatches: [
+        { name: "Knit Blanco", hex: "#f4f6f9", code: "A1W-WH" },
+        { name: "Suela Negra", hex: "#141518", code: "SOLE-BK" },
+      ],
+    },
+    {
+      id: "azul-blanca",
+      code: "R4-A1W-AB",
+      label: "Azul · Suela Blanca",
+      shortLabel: "Azul / Blanca",
+      upperHex: "#183e91",
+      soleHex: "#f8fafc",
+      tintHex: "#1d4ed8",
+      image: asset("images/calzado/a1win-azul-suela-blanca.webp"),
+      swatches: [
+        { name: "Knit Azul Naval", hex: "#183e91", code: "A1W-BL" },
+        { name: "Suela Blanca", hex: "#f8fafc", code: "SOLE-WH" },
+      ],
+    },
+  ] as SneakerVariant[],
+};
+
+/** Franelas RangoT4 ($24,99 · sin foto, listas para selección de tallas y carrito) */
+export const FRANELAS_CATALOGO: CatalogProduct[] = [
+  // Manga Corta
   {
-    id: "chq-031",
-    code: "R4-CHQ-031",
-    name: "Ávila Neblina",
-    category: "Corporativas",
-    description: "Estética limpia de alto rendimiento lista para personalización institucional.",
-    price: 55.99,
+    id: "r4-fc-001",
+    code: "R4-FC-001",
+    name: "Franela Dry-Fit Táctica",
+    category: "Manga Corta",
+    subType: "manga-corta",
+    description: "Manga corta en micro-malla deportiva transpirable con sublimación total 4K.",
+    price: 24.99,
     rating: 4.9,
-    sizes: ["XS", "S", "M", "L", "XL", "2XL", "3XL"],
-    frontImage: asset("images/catalogo/03_R4-CHQ-031_AVILA_NEBLINA_FRENTE.webp"),
+    sizes: [...ADULT_SIZES],
+    frontImage: null,
     backImage: null,
     zoomImage: null,
-    colorFamily: "Gris Neblina",
-    basePalette: [
-      { name: "Gris Neblina", hex: "#b8bec8", code: "PMS Cool Gray 5" },
-      { name: "Grafito Medio", hex: "#3e444e", code: "PMS Cool Gray 11" },
-      { name: "Blanco Puro", hex: "#f8f9fb", code: "PMS White" },
-      { name: "Negro Pizarra", hex: "#17191e", code: "PMS Black 6 C" },
-    ],
-    allowedTones: [
-      {
-        id: "original",
-        label: "Gris Neblina Original (Estándar)",
-        swatches: [
-          { name: "Gris Neblina", hex: "#b8bec8", code: "PMS Cool Gray 5" },
-          { name: "Grafito Medio", hex: "#3e444e", code: "PMS Cool Gray 11" },
-          { name: "Blanco Puro", hex: "#f8f9fb", code: "PMS White" },
-          { name: "Negro Pizarra", hex: "#17191e", code: "PMS Black 6 C" },
-        ],
-      },
-      {
-        id: "plata-ejecutiva",
-        label: "Plata Ejecutiva Clara",
-        swatches: [
-          { name: "Plata Suave", hex: "#d5d9e0", code: "PMS Cool Gray 3" },
-          { name: "Gris Urbano", hex: "#8c939e", code: "PMS Cool Gray 8" },
-          { name: "Blanco Nítido", hex: "#ffffff", code: "PMS White" },
-          { name: "Carbón", hex: "#23262c", code: "PMS 432 C" },
-        ],
-      },
-      {
-        id: "cemento-tactico",
-        label: "Cemento Táctico Oscuro",
-        swatches: [
-          { name: "Cemento", hex: "#787e87", code: "PMS Cool Gray 9" },
-          { name: "Antracita", hex: "#32363d", code: "PMS 432 C" },
-          { name: "Humo Claro", hex: "#c6cbd2", code: "PMS Cool Gray 4" },
-          { name: "Negro Mate", hex: "#111215", code: "PMS Black C" },
-        ],
-      },
-    ],
+    colorFamily: "Negro & Grafito",
+    basePalette: PALETTE_DARK.base,
+    allowedTones: PALETTE_DARK.tones,
+  },
+  {
+    id: "r4-fc-002",
+    code: "R4-FC-002",
+    name: "Franela Institucional Pro",
+    category: "Manga Corta",
+    subType: "manga-corta",
+    description: "Cuello redondo reforzado de secado rápido ideal para equipos y dotaciones.",
+    price: 24.99,
+    rating: 4.9,
+    sizes: [...ADULT_SIZES],
+    frontImage: null,
+    backImage: null,
+    zoomImage: null,
+    colorFamily: "Azul Naval",
+    basePalette: PALETTE_BLUE.base,
+    allowedTones: PALETTE_BLUE.tones,
+  },
+  {
+    id: "r4-fc-003",
+    code: "R4-FC-003",
+    name: "Franela Comando Selva",
+    category: "Manga Corta",
+    subType: "manga-corta",
+    description: "Confección ligera anti-roce para entrenamiento militar y actividades al aire libre.",
+    price: 24.99,
+    rating: 5.0,
+    sizes: [...ADULT_SIZES],
+    frontImage: null,
+    backImage: null,
+    zoomImage: null,
+    colorFamily: "Verde Selva",
+    basePalette: PALETTE_GREEN.base,
+    allowedTones: PALETTE_GREEN.tones,
+  },
+  {
+    id: "r4-fc-004",
+    code: "R4-FC-004",
+    name: "Franela Deporte Vinotinto",
+    category: "Manga Corta",
+    subType: "manga-corta",
+    description: "Color vivo que no se destiñe con el sol ni el lavado frecuente.",
+    price: 24.99,
+    rating: 4.9,
+    sizes: [...ADULT_SIZES],
+    frontImage: null,
+    backImage: null,
+    zoomImage: null,
+    colorFamily: "Vinotinto",
+    basePalette: PALETTE_RED.base,
+    allowedTones: PALETTE_RED.tones,
+  },
+  // Manga Larga
+  {
+    id: "r4-fl-001",
+    code: "R4-FL-001",
+    name: "Manga Larga UV-50 Táctica",
+    category: "Manga Larga",
+    subType: "manga-larga",
+    description: "Protección solar UV-50 con tela fresca de alto rendimiento para campo y agua.",
+    price: 24.99,
+    rating: 5.0,
+    sizes: [...ADULT_SIZES],
+    frontImage: null,
+    backImage: null,
+    zoomImage: null,
+    colorFamily: "Negro & Grafito",
+    basePalette: PALETTE_DARK.base,
+    allowedTones: PALETTE_DARK.tones,
+  },
+  {
+    id: "r4-fl-002",
+    code: "R4-FL-002",
+    name: "Manga Larga Naval Pro",
+    category: "Manga Larga",
+    subType: "manga-larga",
+    description: "Corte anatómico con mangas largas personalizables a lo largo con nombre o unidad.",
+    price: 24.99,
+    rating: 4.9,
+    sizes: [...ADULT_SIZES],
+    frontImage: null,
+    backImage: null,
+    zoomImage: null,
+    colorFamily: "Azul Naval",
+    basePalette: PALETTE_BLUE.base,
+    allowedTones: PALETTE_BLUE.tones,
+  },
+  {
+    id: "r4-fl-003",
+    code: "R4-FL-003",
+    name: "Manga Larga Terreno",
+    category: "Manga Larga",
+    subType: "manga-larga",
+    description: "Tejido elástico en 4 direcciones con costuras planas reforzadas.",
+    price: 24.99,
+    rating: 4.9,
+    sizes: [...ADULT_SIZES],
+    frontImage: null,
+    backImage: null,
+    zoomImage: null,
+    colorFamily: "Verde Selva",
+    basePalette: PALETTE_GREEN.base,
+    allowedTones: PALETTE_GREEN.tones,
+  },
+  {
+    id: "r4-fl-004",
+    code: "R4-FL-004",
+    name: "Manga Larga Corporativa",
+    category: "Manga Larga",
+    subType: "manga-larga",
+    description: "Sublimación full print personalizable para eventos, carreras y empresas.",
+    price: 24.99,
+    rating: 4.8,
+    sizes: [...ADULT_SIZES],
+    frontImage: null,
+    backImage: null,
+    zoomImage: null,
+    colorFamily: "Blanco Ártico",
+    basePalette: PALETTE_LIGHT.base,
+    allowedTones: PALETTE_LIGHT.tones,
+  },
+  // Sin Manga
+  {
+    id: "r4-fs-001",
+    code: "R4-FS-001",
+    name: "Sin Manga Training Élite",
+    category: "Sin Manga",
+    subType: "sin-manga",
+    description: "Franela sin manga ultraligera para gimnasio, running y entrenamiento táctico.",
+    price: 24.99,
+    rating: 4.9,
+    sizes: [...ADULT_SIZES],
+    frontImage: null,
+    backImage: null,
+    zoomImage: null,
+    colorFamily: "Negro & Grafito",
+    basePalette: PALETTE_DARK.base,
+    allowedTones: PALETTE_DARK.tones,
+  },
+  {
+    id: "r4-fs-002",
+    code: "R4-FS-002",
+    name: "Sin Manga Atlético Naval",
+    category: "Sin Manga",
+    subType: "sin-manga",
+    description: "Sisa ergonómica de máxima ventilación y secado instantáneo.",
+    price: 24.99,
+    rating: 4.9,
+    sizes: [...ADULT_SIZES],
+    frontImage: null,
+    backImage: null,
+    zoomImage: null,
+    colorFamily: "Azul Naval",
+    basePalette: PALETTE_BLUE.base,
+    allowedTones: PALETTE_BLUE.tones,
+  },
+  {
+    id: "r4-fs-003",
+    code: "R4-FS-003",
+    name: "Sin Manga Comando",
+    category: "Sin Manga",
+    subType: "sin-manga",
+    description: "Micro-fibra fresca con sublimación 4K resistente al sudor intenso.",
+    price: 24.99,
+    rating: 5.0,
+    sizes: [...ADULT_SIZES],
+    frontImage: null,
+    backImage: null,
+    zoomImage: null,
+    colorFamily: "Verde Selva",
+    basePalette: PALETTE_GREEN.base,
+    allowedTones: PALETTE_GREEN.tones,
+  },
+  {
+    id: "r4-fs-004",
+    code: "R4-FS-004",
+    name: "Sin Manga Escarlata Pro",
+    category: "Sin Manga",
+    subType: "sin-manga",
+    description: "Alto impacto visual para equipos competitivos, 100% confeccionada en Venezuela.",
+    price: 24.99,
+    rating: 4.9,
+    sizes: [...ADULT_SIZES],
+    frontImage: null,
+    backImage: null,
+    zoomImage: null,
+    colorFamily: "Rojo Intenso",
+    basePalette: PALETTE_RED.base,
+    allowedTones: PALETTE_RED.tones,
   },
 ];
 
@@ -385,92 +745,68 @@ export interface ExclusiveTextureProduct {
   allowedTones: ToneVariant[];
 }
 
-const TEXTURE_NAMES = [
-  "Trama Carbono 01",
-  "Geo Táctica 02",
-  "Malla Nocturna 03",
-  "Camo Digital 04",
-  "Relieve Selva 05",
-  "Pulso Neón 06",
-  "Acero Ripstop 07",
-  "Duna Táctica 08",
-  "Naval Vector 09",
-  "Escama Blindada 10",
-  "Ártico Prisma 11",
-  "Ónix Fractal 12",
-  "Comando Hex 13",
-  "Titanio Grid 14",
-  "Élite 2027 · 15",
+const TEXTURE_SPECS: { name: string; family: string; swatches: ColorSwatch[] }[] = [
+  { name: "Trama Carbono 01", family: "Hielo & Grafito", swatches: [{ name: "Plata Hielo", hex: "#cbd5e1", code: "TX-01A" }, { name: "Gris Medio", hex: "#64748b", code: "TX-01B" }, { name: "Carbón", hex: "#1e293b", code: "TX-01C" }] },
+  { name: "Geo Táctica 02", family: "Azul Profundo", swatches: [{ name: "Azul Rey", hex: "#1d4ed8", code: "TX-02A" }, { name: "Azul Marino", hex: "#0f2347", code: "TX-02B" }, { name: "Noche", hex: "#091326", code: "TX-02C" }] },
+  { name: "Malla Nocturna 03", family: "Petróleo Oscuro", swatches: [{ name: "Petróleo", hex: "#163547", code: "TX-03A" }, { name: "Pizarra", hex: "#0f1e29", code: "TX-03B" }, { name: "Negro", hex: "#090c10", code: "TX-03C" }] },
+  { name: "Camo Digital 04", family: "Arena Desierto", swatches: [{ name: "Arena", hex: "#c7b18a", code: "TX-04A" }, { name: "Coyote", hex: "#8e6f48", code: "TX-04B" }, { name: "Piedra", hex: "#574a3a", code: "TX-04C" }] },
+  { name: "Relieve Selva 05", family: "Duna & Topo", swatches: [{ name: "Arena Clara", hex: "#c8b89d", code: "TX-05A" }, { name: "Topo", hex: "#7d6e5d", code: "TX-05B" }, { name: "Tierra", hex: "#3d352c", code: "TX-05C" }] },
+  { name: "Acero Ripstop 06", family: "Oliva Grafito", swatches: [{ name: "Gris Oliva", hex: "#4d5348", code: "TX-06A" }, { name: "Grafito", hex: "#2c302b", code: "TX-06B" }, { name: "Obsidiana", hex: "#141614", code: "TX-06C" }] },
+  { name: "Selva Militar 07", family: "Verde Bosque", swatches: [{ name: "Bosque", hex: "#2d4c2b", code: "TX-07A" }, { name: "Musgo", hex: "#4d6b3f", code: "TX-07B" }, { name: "Carbón", hex: "#161f16", code: "TX-07C" }] },
+  { name: "Terracota Fuerte 08", family: "Óxido & Bronce", swatches: [{ name: "Terracota", hex: "#9a3412", code: "TX-08A" }, { name: "Cobre", hex: "#6b240c", code: "TX-08B" }, { name: "Ébano", hex: "#1c120d", code: "TX-08C" }] },
+  { name: "Naval Vector 09", family: "Azul Océano", swatches: [{ name: "Marino", hex: "#102854", code: "TX-09A" }, { name: "Cobalto", hex: "#1e40af", code: "TX-09B" }, { name: "Noche", hex: "#091329", code: "TX-09C" }] },
+  { name: "Escama Blindada 10", family: "Acero Oscuro", swatches: [{ name: "Acero", hex: "#374151", code: "TX-10A" }, { name: "Plomo", hex: "#1f2937", code: "TX-10B" }, { name: "Negro", hex: "#0d1117", code: "TX-10C" }] },
+  { name: "Ártico Prisma 11", family: "Gris Glaciar", swatches: [{ name: "Glaciar", hex: "#d1d5db", code: "TX-11A" }, { name: "Niebla", hex: "#9ca3af", code: "TX-11B" }, { name: "Grafito", hex: "#374151", code: "TX-11C" }] },
+  { name: "Ónix Fractal 12", family: "Carbón Stealth", swatches: [{ name: "Carbón", hex: "#1f2328", code: "TX-12A" }, { name: "Humo", hex: "#3c424a", code: "TX-12B" }, { name: "Negro Jet", hex: "#0b0c0e", code: "TX-12C" }] },
+  { name: "Comando Hex 13", family: "Selva Nocturna", swatches: [{ name: "Verde Oscuro", hex: "#1a3324", code: "TX-13A" }, { name: "Oliva", hex: "#3a543c", code: "TX-13B" }, { name: "Negro", hex: "#0e1410", code: "TX-13C" }] },
+  { name: "Rubí Táctico 14", family: "Rojo & Vinotinto", swatches: [{ name: "Carmesí", hex: "#991b1b", code: "TX-14A" }, { name: "Vinotinto", hex: "#58111a", code: "TX-14B" }, { name: "Negro", hex: "#140b0d", code: "TX-14C" }] },
+  { name: "Élite 2027 · 15", family: "Bronce & Grafito", swatches: [{ name: "Bronce", hex: "#7c5a32", code: "TX-15A" }, { name: "Grafito", hex: "#2f333a", code: "TX-15B" }, { name: "Obsidiana", hex: "#111216", code: "TX-15C" }] },
 ];
 
-export const TEXTURAS_EXCLUSIVAS: ExclusiveTextureProduct[] = TEXTURE_NAMES.map((name, i) => {
+/** 15 Texturas Exclusivas VIP con precio fijo $12,99 */
+export const TEXTURAS_EXCLUSIVAS: ExclusiveTextureProduct[] = TEXTURE_SPECS.map((spec, i) => {
   const num = String(i + 1).padStart(2, "0");
   return {
     id: `tx-${num}`,
     code: `R4-TX-${num}`,
-    name,
-    description: "Textura VIP de sublimación 4K exclusiva para confección RangoT4 a medida.",
-    price: 58.99,
+    name: spec.name,
+    description: "Textura VIP de sublimación 4K exclusiva RangoT4.",
+    price: 12.99,
     rating: 5.0,
     src: asset(`images/texturas/tex_${num}.webp`),
-    colorFamily: "Textura Exclusiva VIP",
-    basePalette: [
-      { name: "Base Textura", hex: "#1e232a", code: `TX-${num}A` },
-      { name: "Trama Media", hex: "#4a5564", code: `TX-${num}B` },
-      { name: "Contraste", hex: "#94a3b8", code: `TX-${num}C` },
-      { name: "Acento RangoT4", hex: "#c5ff33", code: "PMS 380 C" },
-    ],
+    colorFamily: spec.family,
+    basePalette: spec.swatches,
     allowedTones: [
-      {
-        id: "original",
-        label: `${name} (Tono Original VIP)`,
-        swatches: [
-          { name: "Base Textura", hex: "#1e232a", code: `TX-${num}A` },
-          { name: "Trama Media", hex: "#4a5564", code: `TX-${num}B` },
-          { name: "Contraste", hex: "#94a3b8", code: `TX-${num}C` },
-          { name: "Acento RangoT4", hex: "#c5ff33", code: "PMS 380 C" },
-        ],
-      },
-      {
-        id: "tactico-oscuro",
-        label: "Variante Nocturna (Más Oscura)",
-        swatches: [
-          { name: "Obsidiana", hex: "#0d0f12", code: "PMS Black 6 C" },
-          { name: "Grafito", hex: "#282c34", code: "PMS 432 C" },
-          { name: "Titanio", hex: "#646d7a", code: "PMS 430 C" },
-          { name: "Blanco Mate", hex: "#e5e7eb", code: "PMS Cool Gray 1" },
-        ],
-      },
-      {
-        id: "militar-oliva",
-        label: "Variante Oliva / Selva",
-        swatches: [
-          { name: "Verde Selva", hex: "#284426", code: "PMS 5747 C" },
-          { name: "Oliva", hex: "#4f6138", code: "PMS 5753 C" },
-          { name: "Arena Seca", hex: "#a89878", code: "PMS 7503 C" },
-          { name: "Negro Mate", hex: "#161816", code: "PMS Black C" },
-        ],
-      },
-      {
-        id: "naval-azul",
-        label: "Variante Azul Naval",
-        swatches: [
-          { name: "Azul Marino", hex: "#0f2347", code: "PMS 282 C" },
-          { name: "Azul Real", hex: "#1d4ed8", code: "PMS 286 C" },
-          { name: "Acero Azul", hex: "#608bc4", code: "PMS 279 C" },
-          { name: "Blanco", hex: "#f4f6f9", code: "PMS White" },
-        ],
-      },
+      { id: "original", label: `${spec.name} (Original VIP)`, swatches: spec.swatches },
+      { id: "nocturno", label: "Variante Oscura Stealth", swatches: PALETTE_DARK.base },
+      { id: "selva", label: "Variante Verde Selva", swatches: PALETTE_GREEN.base },
+      { id: "naval", label: "Variante Azul Naval", swatches: PALETTE_BLUE.base },
     ],
   };
 });
 
-/** Busca la paleta base y variantes permitidas de cualquier modelo del catálogo o textura VIP */
+/** Busca la paleta base y variantes permitidas de cualquier chaqueta, calzado, franela o textura VIP */
 export function getProductColorConfig(code: string) {
-  const cat = CATALOGO_MODELOS.find((p) => p.code === code);
-  if (cat) return { colorFamily: cat.colorFamily, basePalette: cat.basePalette, allowedTones: cat.allowedTones };
+  const allProducts = [...CATALOGO_MODELOS, ...CHAQUETAS_OTRAS, ...FRANELAS_CATALOGO];
+  const found = allProducts.find((p) => p.code === code);
+  if (found) return { colorFamily: found.colorFamily, basePalette: found.basePalette, allowedTones: found.allowedTones };
+
+  const shoe = CALZADO_A1WIN.variants.find((v) => v.code === code);
+  if (shoe) {
+    return {
+      colorFamily: shoe.label,
+      basePalette: shoe.swatches,
+      allowedTones: CALZADO_A1WIN.variants.map((v) => ({
+        id: v.id,
+        label: v.label,
+        swatches: v.swatches,
+      })),
+    };
+  }
+
   const tex = TEXTURAS_EXCLUSIVAS.find((t) => t.code === code);
   if (tex) return { colorFamily: tex.colorFamily, basePalette: tex.basePalette, allowedTones: tex.allowedTones };
+
   const fallback = CATALOGO_MODELOS[0];
   return { colorFamily: fallback.colorFamily, basePalette: fallback.basePalette, allowedTones: fallback.allowedTones };
 }

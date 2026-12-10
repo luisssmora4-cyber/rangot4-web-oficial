@@ -33,17 +33,18 @@ export function ClientsSphere() {
     return () => window.removeEventListener("resize", sync);
   }, []);
 
-  // 28 nodos en la esfera Fibonacci con todos los logos reales a todo color
-  const images: ImageData[] = useMemo(() => {
-    const extended = [...CLIENTES, ...CLIENTES.slice(0, 12)];
-    return extended.map((c, idx) => ({
-      id: `${c.name}-${idx}`,
-      src: asset(`assets/logos/${c.file}`),
-      alt: c.name,
-      title: c.name,
-      description: "Confección oficial RangoT4 · Fotografía de prenda personalizada próximamente.",
-    }));
-  }, []);
+  // 16 logos reales únicos a todo color (sin repetir ningún cliente)
+  const images: ImageData[] = useMemo(
+    () =>
+      CLIENTES.map((c, idx) => ({
+        id: `${c.name}-${idx}`,
+        src: asset(`assets/logos/${c.file}`),
+        alt: c.name,
+        title: c.name,
+        description: "Confección oficial RangoT4 · Fotografía de prenda personalizada próximamente.",
+      })),
+    [],
+  );
 
   return (
     <section
@@ -82,15 +83,15 @@ export function ClientsSphere() {
           </div>
         </div>
 
-        {/* Centro: Esfera 3D interactiva protagonista con logos a todo color */}
+        {/* Centro: Esfera 3D interactiva protagonista con logos únicos más grandes a todo color */}
         <div className="flex flex-col items-center justify-center">
           <SphereImageGrid
             images={images}
             variant="logo"
             containerSize={size}
             sphereRadius={Math.round(size * 0.435)}
-            baseImageScale={0.215}
-            hoverScale={1.25}
+            baseImageScale={0.275}
+            hoverScale={1.26}
             autoRotate
             autoRotateSpeed={0.28}
             dragSensitivity={0.65}

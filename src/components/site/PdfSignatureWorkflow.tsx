@@ -317,13 +317,19 @@ export function PdfSignatureWorkflow({ stage, data, whatsappHref, onStageChange,
                             <div key={g.code} className="rounded-xl border border-neutral-200 p-3">
                               <div className="flex flex-wrap items-center justify-between gap-2">
                                 <div className="flex items-center gap-2.5">
-                                  <img
-                                    src={g.image}
-                                    alt={g.name}
-                                    className={`h-11 w-9 rounded-lg border border-neutral-200 bg-white ${
-                                      g.isTexture ? "object-cover" : "object-contain p-0.5"
-                                    }`}
-                                  />
+                                  {g.image ? (
+                                    <img
+                                      src={g.image}
+                                      alt={g.name}
+                                      className={`h-14 w-11 rounded-lg border border-neutral-200 bg-white ${
+                                        g.isTexture ? "object-cover" : "object-contain p-0.5"
+                                      }`}
+                                    />
+                                  ) : (
+                                    <div className="grid h-14 w-11 place-items-center rounded-lg border border-dashed border-neutral-300 bg-neutral-50 text-[8px] font-bold text-neutral-400">
+                                      {g.code}
+                                    </div>
+                                  )}
                                   <div>
                                     <p className="text-[13px] font-bold text-neutral-950">
                                       {g.name} <span className="font-normal text-neutral-500">({g.code})</span>
@@ -358,9 +364,20 @@ export function PdfSignatureWorkflow({ stage, data, whatsappHref, onStageChange,
                           );
                         })
                       ) : (
-                        <div className="rounded-xl border border-neutral-200 p-3 text-xs">
-                          <strong>{data.manualQty}× {data.manualModelName}</strong> ({data.manualModelCode}) · Tallas:{" "}
-                          {data.selectedSizes.join(", ")}
+                        <div className="flex items-center gap-3 rounded-xl border border-neutral-200 p-3 text-xs">
+                          {data.manualModelImage && (
+                            <img
+                              src={data.manualModelImage}
+                              alt={data.manualModelName}
+                              className="h-14 w-11 rounded-lg border border-neutral-200 bg-white object-contain p-0.5"
+                            />
+                          )}
+                          <div>
+                            <strong className="block text-neutral-950">
+                              {data.manualQty}× {data.manualModelName} ({data.manualModelCode})
+                            </strong>
+                            <span className="text-neutral-600">Tallas: {data.selectedSizes.join(", ")}</span>
+                          </div>
                         </div>
                       )}
                     </div>

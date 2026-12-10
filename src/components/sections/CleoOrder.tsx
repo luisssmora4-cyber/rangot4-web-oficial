@@ -15,7 +15,7 @@ import {
   MAX_ORDER_QTY,
 } from "@/data/catalog";
 import { waLink } from "@/data/site";
-import type { OrderPdfData, SignaturePayload } from "@/lib/orderPdf";
+import { preloadOrderPdfImages, type OrderPdfData, type SignaturePayload } from "@/lib/orderPdf";
 import { useInView, useVisible } from "@/hooks/useInView";
 
 interface ChatMsg {
@@ -228,7 +228,7 @@ export function CleoOrder() {
       .join("\n");
   };
 
-  const handleGeneratePdf = (e: React.FormEvent) => {
+  const handleGeneratePdf = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerName.trim() || !email.trim() || !phone.trim()) {
       setFormErr("Completa tu nombre, correo y teléfono para compilar tu Ficha Oficial en PDF.");
@@ -241,7 +241,7 @@ export function CleoOrder() {
     setFormErr("");
 
     const folio = `R4-${String(Date.now()).slice(-6)}`;
-    const payload: OrderPdfData = {
+    const basePayload: OrderPdfData = {
       folio,
       clientKind,
       customerName: customerName.trim(),
@@ -251,6 +251,7 @@ export function CleoOrder() {
       items,
       manualModelCode: manualModelObj.code,
       manualModelName: manualModelObj.name,
+      manualModelImage: manualModelObj.frontImage,
       manualQty,
       selectedSizes,
       colorOverrides,
@@ -260,13 +261,16 @@ export function CleoOrder() {
       estimatedTotal,
       signature: null,
     };
-    setPdfData(payload);
+    setPdfData(basePayload);
     setPdfStage("generating");
 
-    // Pantalla completa con ThinkingOrb mientras se construye la Ficha PDF (~1.8s)
-    window.setTimeout(() => {
-      setPdfStage("preview");
-    }, 1800);
+    // Precarga en paralelo las fotos reales de cada chaqueta/producto mientras corre ThinkingOrb (~1.6s)
+    const [productImages] = await Promise.all([
+      preloadOrderPdfImages(basePayload),
+      new Promise((res) => window.setTimeout(res, 1650)),
+    ]);
+    setPdfData((prev) => (prev ? { ...prev, productImages } : { ...basePayload, productImages }));
+    setPdfStage("preview");
   };
 
   const handleSigned = (sig: SignaturePayload) => {
@@ -624,13 +628,19 @@ export function CleoOrder() {
                       <div key={group.code} className="rounded-xl border border-white/10 bg-black/50 p-2.5">
                         <div className="flex items-center justify-between gap-2">
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <img
-                              src={group.image}
-                              alt={group.name}
-                              className={`h-11 w-9 shrink-0 rounded-lg bg-white ${
-                                group.isTexture ? "object-cover" : "object-contain p-0.5"
-                              }`}
-                            />
+                            {group.image ? (
+                              <img
+                                src={group.image}
+                                alt={group.name}
+                                className={`h-11 w-9 shrink-0 rounded-lg bg-white ${
+                                  group.isTexture ? "object-cover" : "object-contain p-0.5"
+                                }`}
+                              />
+                            ) : (
+                              <div className="grid h-11 w-9 shrink-0 place-items-center rounded-lg border border-white/15 bg-white/10 text-[7.5px] font-bold text-white/70">
+                                {group.code.slice(-5)}
+                              </div>
+                            )}
                             <div className="min-w-0">
                               <p className="truncate text-xs font-bold text-white">
                                 {group.name} <span className="text-white/45">({group.code})</span>

@@ -98,6 +98,10 @@ export function SiteNav() {
   const go = (href: string) => {
     setMobileMenu(false);
     const id = href.replace("#", "");
+    if (id === "home") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
   };
 

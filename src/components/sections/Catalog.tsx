@@ -1,6 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Minus, Plus, ShoppingCart } from "lucide-react";
-import { ADULT_SIZES, CATALOGO_MODELOS, KID_SIZES, MAX_ORDER_QTY, type CatalogProduct } from "@/data/catalog";
+import { gsap } from "gsap";
+import { ChevronLeft, ChevronRight, Minus, Plus, Shirt, ShoppingCart } from "lucide-react";
+import {
+  ADULT_SIZES,
+  CALZADO_A1WIN,
+  CATALOGO_MODELOS,
+  CHAQUETAS_OTRAS,
+  FRANELAS_CATALOGO,
+  KID_SIZES,
+  MAX_ORDER_QTY,
+  SHOE_SIZES,
+  type CatalogProduct,
+  type JacketSubType,
+  type ShirtSubType,
+} from "@/data/catalog";
 import { RANGOT4_LOGO_PATH, RANGOT4_LOGO_VIEWBOX } from "@/data/rangot4LogoPath";
 import { StarButton } from "@/components/ui/star-button";
 import { Typed, mdSegs } from "@/components/site/Typed";
@@ -9,14 +22,32 @@ import { useInView } from "@/hooks/useInView";
 
 const VIEWS = ["Frente", "Espalda", "Detalle"] as const;
 
+type MainCategory = "chaquetas" | "calzados" | "franelas";
+
+const JACKET_SUBS: { id: JacketSubType; label: string }[] = [
+  { id: "cortaviento", label: "Cortaviento (25)" },
+  { id: "cuello-mao", label: "Cuello Mao" },
+  { id: "cuello-presentacion", label: "Cuello Presentación" },
+];
+
+const SHIRT_SUBS: { id: ShirtSubType; label: string }[] = [
+  { id: "manga-corta", label: "Manga corta" },
+  { id: "manga-larga", label: "Manga larga" },
+  { id: "sin-manga", label: "Sin manga" },
+];
+
 function AnimatedPrice({ value, start }: { value: number; start: boolean }) {
   const [val, setVal] = useState(0);
   const ran = useRef(false);
 
   useEffect(() => {
-    if (!start || ran.current) return;
+    if (!start) return;
+    if (ran.current) {
+      setVal(value);
+      return;
+    }
     ran.current = true;
-    const dur = 860;
+    const dur = 760;
     const t0 = performance.now();
     let raf = 0;
     const tick = (now: number) => {
@@ -55,6 +86,7 @@ interface CardProps {
   onClose: () => void;
 }
 
+/** Cápsula estándar de prenda (Chaquetas Cortaviento con foto real, Cuello Mao / Presentación y Franelas sin foto) */
 function ProductCard({ product, seen, open, onOpen, onClose }: CardProps) {
   const { addItem } = useCart();
   const [slide, setSlide] = useState(0);
@@ -64,6 +96,7 @@ function ProductCard({ product, seen, open, onOpen, onClose }: CardProps) {
   const [qtyInput, setQtyInput] = useState("1");
   const [addedHint, setAddedHint] = useState(false);
 
+  const hasPhoto = Boolean(product.frontImage);
   const slideSrc = slide === 0 ? product.frontImage : slide === 1 ? product.backImage : product.zoomImage;
 
   const stepSlide = (delta: number, e: React.MouseEvent) => {
@@ -88,7 +121,7 @@ function ProductCard({ product, seen, open, onOpen, onClose }: CardProps) {
       {
         code: product.code,
         name: product.name,
-        image: product.frontImage,
+        image: product.frontImage ?? "",
         size,
         qty,
         price: product.price,
@@ -100,7 +133,6 @@ function ProductCard({ product, seen, open, onOpen, onClose }: CardProps) {
   };
 
   const handleMouseLeave = () => {
-    // En PC (cursor fino), al sacar el cursor de la tarjeta se cierra automáticamente sin tener que darle a la X
     if (open && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
       onClose();
     }
@@ -116,7 +148,7 @@ function ProductCard({ product, seen, open, onOpen, onClose }: CardProps) {
         open ? "" : "cursor-pointer"
       }`}
     >
-      {/* Vista de prenda: Frente real; Espalda y Detalle en blanco limpio listos para sus fotos */}
+      {/* Vista de prenda: encuadre idéntico sobre fondo blanco puro o espacio limpio tipográfico sin foto */}
       {slideSrc ? (
         <img
           src={slideSrc}
@@ -124,18 +156,27 @@ function ProductCard({ product, seen, open, onOpen, onClose }: CardProps) {
           loading="lazy"
           draggable={false}
           className={`h-full w-full transition-transform duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            slide === 2 ? "object-cover" : "object-contain px-2 pb-11 pt-2 sm:px-3 sm:pb-12 sm:pt-3"
+            slide === 2 ? "object-cover" : "object-contain px-2 pb-10 pt-2 sm:px-3 sm:pb-11 sm:pt-3"
           } ${open && slide !== 2 ? "-translate-y-4 scale-[1.04]" : ""}`}
         />
       ) : (
         <div className="flex h-full w-full flex-col items-center justify-center bg-white px-4 pb-12 text-center">
-          <div className="flex h-20 w-18 sm:h-28 sm:w-24 items-center justify-center rounded-2xl border border-dashed border-neutral-200 bg-neutral-50/70">
-            <span className="text-[10px] sm:text-[11px] font-semibold uppercase tracking-[0.16em] text-neutral-300">
-              {VIEWS[slide]}
+          <div className="flex h-24 w-24 flex-col items-center justify-center rounded-2xl border border-dashed border-neutral-200 bg-neutral-50/80 sm:h-32 sm:w-28">
+            <Shirt className="size-7 text-neutral-300 sm:size-9" strokeWidth={1.5} />
+            <span className="mt-1.5 text-[9.5px] font-bold uppercase tracking-[0.16em] text-neutral-400">
+              {hasPhoto ? VIEWS[slide] : product.category}
             </span>
           </div>
-          <p className="mt-2.5 text-[11px] sm:text-xs font-medium text-neutral-400">
-            {slide === 1 ? "Espalda · Próximamente" : "Detalle · Próximamente"}
+          <span className="mt-3 text-[10px] font-bold uppercase tracking-[0.14em] text-neutral-400">
+            {product.code}
+          </span>
+          <p className="mt-0.5 text-xs font-bold text-neutral-800 sm:text-sm">{product.name}</p>
+          <p className="mt-0.5 text-[10.5px] text-neutral-400">
+            {hasPhoto
+              ? slide === 1
+                ? "Espalda · Próximamente"
+                : "Detalle · Próximamente"
+              : "Fotografía próximamente"}
           </p>
         </div>
       )}
@@ -146,22 +187,32 @@ function ProductCard({ product, seen, open, onOpen, onClose }: CardProps) {
           open ? "opacity-0 sm:opacity-100 bg-black/45" : "bg-black/[0.05]"
         }`}
       >
-        <span className={`text-[9.5px] sm:text-[10.5px] font-semibold tracking-tight ${open ? "text-white/90" : "text-neutral-700"}`}>
-          {VIEWS[slide]}
+        <span
+          className={`text-[9.5px] sm:text-[10.5px] font-semibold tracking-tight ${open ? "text-white/90" : "text-neutral-700"}`}
+        >
+          {hasPhoto ? VIEWS[slide] : product.category}
         </span>
-        <span className="flex items-center gap-0.5">
-          {VIEWS.map((v, i) => (
-            <i
-              key={v}
-              className={`h-1 rounded-full transition-all ${
-                i === slide ? (open ? "w-2.5 bg-[#c5ff33]" : "w-2.5 bg-neutral-900") : open ? "w-1 bg-white/40" : "w-1 bg-neutral-400"
-              }`}
-            />
-          ))}
-        </span>
+        {hasPhoto && (
+          <span className="flex items-center gap-0.5">
+            {VIEWS.map((v, i) => (
+              <i
+                key={v}
+                className={`h-1 rounded-full transition-all ${
+                  i === slide
+                    ? open
+                      ? "w-2.5 bg-[#c5ff33]"
+                      : "w-2.5 bg-neutral-900"
+                    : open
+                      ? "w-1 bg-white/40"
+                      : "w-1 bg-neutral-400"
+                }`}
+              />
+            ))}
+          </span>
+        )}
       </div>
 
-      {/* Botón + / × arriba a la derecha (sigue disponible como respaldo al cierre automático) */}
+      {/* Botón + / × arriba a la derecha */}
       <button
         type="button"
         aria-label={open ? "Cerrar detalles" : "Abrir detalles"}
@@ -171,16 +222,14 @@ function ProductCard({ product, seen, open, onOpen, onClose }: CardProps) {
           else onOpen();
         }}
         className={`absolute right-2 top-2 z-20 grid size-7 sm:right-3 sm:top-3 sm:size-8 place-items-center rounded-full transition-all duration-300 ${
-          open
-            ? "rotate-45 bg-white/15 text-white hover:bg-white/25"
-            : "text-neutral-900 hover:bg-black/6"
+          open ? "rotate-45 bg-white/15 text-white hover:bg-white/25" : "text-neutral-900 hover:bg-black/6"
         }`}
       >
         <Plus className="size-3.5 sm:size-4" strokeWidth={2.4} />
       </button>
 
-      {/* Flechas laterales para cambiar Frente / Espalda / Detalle */}
-      {!open && (
+      {/* Flechas laterales (solo cuando el producto tiene foto para alternar Frente / Espalda / Detalle) */}
+      {hasPhoto && !open && (
         <>
           <button
             type="button"
@@ -222,7 +271,7 @@ function ProductCard({ product, seen, open, onOpen, onClose }: CardProps) {
         <AnimatedPrice value={product.price} start={seen} />
       </div>
 
-      {/* Capa desplegada: más alta y grande en PC, súper legible en móvil, con Adultos/Niños y cantidad hasta 5.000 */}
+      {/* Capa desplegada con degradado oscuro + estrellas + Adultos/Niños + qty hasta 5.000 + StarButton Agregar */}
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
@@ -236,10 +285,10 @@ function ProductCard({ product, seen, open, onOpen, onClose }: CardProps) {
         <span className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#c5ff33] sm:text-[11px]">
           {product.code}
         </span>
-        <h3 className="mt-0.5 text-[14px] font-bold leading-tight tracking-tight text-white sm:text-[21px]">
+        <h3 className="mt-0.5 text-[14px] font-bold leading-tight tracking-tight text-white sm:text-[20px]">
           {product.name}
         </h3>
-        <p className="mt-0.5 hidden line-clamp-2 text-[12.5px] leading-snug text-white/80 sm:block">
+        <p className="mt-0.5 hidden line-clamp-2 text-[12px] leading-snug text-white/80 sm:block">
           {product.description}
         </p>
 
@@ -360,16 +409,370 @@ function ProductCard({ product, seen, open, onOpen, onClose }: CardProps) {
   );
 }
 
+/** Cápsula de Calzado A1WIN ($45,99) — mismo diseño de cápsula que las chaquetas,
+ *  con la animación de cambio de color estilo kedhareswer/sneaker-product-hero (sin zapato flotando). */
+function A1WinSneakerCard({
+  seen,
+  open,
+  onOpen,
+  onClose,
+}: {
+  seen: boolean;
+  open: boolean;
+  onOpen: () => void;
+  onClose: () => void;
+}) {
+  const { addItem } = useCart();
+  const variants = CALZADO_A1WIN.variants;
+  const [colorIdx, setColorIdx] = useState(0);
+  const [size, setSize] = useState("41");
+  const [qty, setQty] = useState(1);
+  const [qtyInput, setQtyInput] = useState("1");
+  const [addedHint, setAddedHint] = useState(false);
+
+  const imgRefs = useRef<(HTMLImageElement | null)[]>([]);
+  const sheenRef = useRef<HTMLDivElement>(null);
+  const cur = variants[colorIdx];
+
+  // Inicializa visibilidad de capas de color
+  useEffect(() => {
+    imgRefs.current.forEach((el, i) => {
+      if (!el) return;
+      gsap.set(el, {
+        autoAlpha: i === 0 ? 1 : 0,
+        yPercent: 0,
+        rotation: 0,
+      });
+    });
+  }, []);
+
+  // Animación exacta de cambio de color de kedhareswer/sneaker-product-hero (sin levitación continua)
+  const swapColor = (next: number, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    if (next === colorIdx) return;
+    const prev = colorIdx;
+    setColorIdx(next);
+
+    const imgs = imgRefs.current;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    imgs.forEach((el, i) => {
+      if (!el) return;
+      gsap.killTweensOf(el);
+      if (i !== prev && i !== next) gsap.set(el, { autoAlpha: 0, yPercent: 0, rotation: 0 });
+    });
+
+    if (reduced) {
+      if (imgs[prev]) gsap.set(imgs[prev], { autoAlpha: 0, yPercent: 0, rotation: 0 });
+      if (imgs[next]) gsap.set(imgs[next], { autoAlpha: 1, yPercent: 0, rotation: 0 });
+      return;
+    }
+
+    if (imgs[prev]) {
+      gsap.to(imgs[prev], { yPercent: -115, rotation: -7, autoAlpha: 0, duration: 0.42, ease: "power2.in" });
+    }
+    if (imgs[next]) {
+      gsap.fromTo(
+        imgs[next],
+        { yPercent: 115, rotation: 9, autoAlpha: 0 },
+        { yPercent: 0, rotation: 0, autoAlpha: 1, duration: 0.68, ease: "back.out(1.3)", delay: 0.05 },
+      );
+    }
+    if (sheenRef.current) {
+      gsap.fromTo(
+        sheenRef.current,
+        { xPercent: -130, autoAlpha: 0.85 },
+        { xPercent: 160, autoAlpha: 0, duration: 0.65, ease: "power2.out", delay: 0.1 },
+      );
+    }
+  };
+
+  const applyQty = (next: number) => {
+    const clamped = Math.min(MAX_ORDER_QTY, Math.max(1, Math.round(next)));
+    setQty(clamped);
+    setQtyInput(String(clamped));
+  };
+
+  const handleAdd = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    addItem(
+      {
+        code: cur.code,
+        name: `${CALZADO_A1WIN.name} · ${cur.label}`,
+        image: cur.image,
+        size: `EU ${size}`,
+        qty,
+        price: CALZADO_A1WIN.price,
+      },
+      true,
+    );
+    setAddedHint(true);
+    window.setTimeout(() => setAddedHint(false), 1200);
+  };
+
+  const handleMouseLeave = () => {
+    if (open && window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      onClose();
+    }
+  };
+
+  return (
+    <article
+      onClick={() => {
+        if (!open) onOpen();
+      }}
+      onMouseLeave={handleMouseLeave}
+      className={`group relative aspect-[3/4.35] sm:aspect-[3/4] w-full overflow-hidden rounded-[20px] sm:rounded-[24px] border border-black/10 bg-white shadow-[0_8px_28px_rgba(0,0,0,0.06)] select-none transition-shadow duration-300 hover:shadow-[0_14px_38px_rgba(0,0,0,0.11)] ${
+        open ? "" : "cursor-pointer"
+      }`}
+    >
+      {/* Escenario del zapato con las 4 variantes superpuestas para transición GSAP instantánea */}
+      <div className="relative h-full w-full overflow-hidden bg-white">
+        {variants.map((v, i) => (
+          <img
+            key={v.id}
+            ref={(el) => {
+              imgRefs.current[i] = el;
+            }}
+            src={v.image}
+            alt={`${CALZADO_A1WIN.name} ${v.label}`}
+            draggable={false}
+            className="absolute inset-0 h-full w-full object-contain px-3 pb-20 pt-9 sm:px-4 sm:pb-24 sm:pt-10"
+          />
+        ))}
+        {/* Barrido de luz suave al cambiar de color */}
+        <div
+          ref={sheenRef}
+          aria-hidden
+          style={{
+            background: "linear-gradient(108deg, transparent 25%, rgba(255,255,255,0.75) 50%, transparent 75%)",
+            opacity: 0,
+          }}
+          className="pointer-events-none absolute inset-0 z-10"
+        />
+      </div>
+
+      {/* Etiqueta de color activo arriba a la izquierda */}
+      <div
+        className={`pointer-events-none absolute left-2.5 top-2.5 z-20 flex items-center gap-1.5 rounded-full px-2.5 py-1 backdrop-blur-xs transition-opacity sm:left-3 sm:top-3 ${
+          open ? "opacity-0 sm:opacity-100 bg-black/50" : "bg-black/[0.06]"
+        }`}
+      >
+        <span className={`text-[9.5px] sm:text-[10.5px] font-semibold tracking-tight ${open ? "text-white" : "text-neutral-800"}`}>
+          {cur.shortLabel}
+        </span>
+      </div>
+
+      {/* Botón + / × arriba a la derecha */}
+      <button
+        type="button"
+        aria-label={open ? "Cerrar detalles calzado" : "Abrir detalles calzado"}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (open) onClose();
+          else onOpen();
+        }}
+        className={`absolute right-2 top-2 z-20 grid size-7 sm:right-3 sm:top-3 sm:size-8 place-items-center rounded-full transition-all duration-300 ${
+          open ? "rotate-45 bg-white/15 text-white hover:bg-white/25" : "text-neutral-900 hover:bg-black/6"
+        }`}
+      >
+        <Plus className="size-3.5 sm:size-4" strokeWidth={2.4} />
+      </button>
+
+      {/* Selector de 4 colores en primer vistazo (toca un color → animación de cambio de foto) */}
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className={`absolute inset-x-2.5 bottom-12 z-20 flex items-center justify-center gap-2 transition-opacity duration-200 sm:bottom-14 ${
+          open ? "pointer-events-none opacity-0" : "opacity-100"
+        }`}
+      >
+        {variants.map((v, idx) => {
+          const active = idx === colorIdx;
+          return (
+            <button
+              key={v.id}
+              type="button"
+              onClick={(e) => swapColor(idx, e)}
+              title={v.label}
+              aria-label={`Color ${v.label}`}
+              className={`relative size-6 overflow-hidden rounded-full border-2 transition-transform sm:size-7 ${
+                active ? "scale-115 border-[#8cc400] ring-2 ring-[#c5ff33]/70" : "border-black/20 hover:scale-105"
+              }`}
+            >
+              {/* Mitad superior = color del zapato · mitad inferior = color de la suela */}
+              <span className="block h-1/2 w-full" style={{ backgroundColor: v.upperHex }} />
+              <span className="block h-1/2 w-full border-t border-black/15" style={{ backgroundColor: v.soleHex }} />
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Barra inferior primer vistazo: Metal pill Detalles + Precio $45,99 */}
+      <div
+        className={`absolute inset-x-2.5 bottom-2.5 z-10 flex items-center justify-between transition-opacity duration-200 sm:inset-x-3.5 sm:bottom-3.5 ${
+          open ? "pointer-events-none opacity-0" : "opacity-100"
+        }`}
+      >
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onOpen();
+          }}
+          className="r4-metal-pill"
+        >
+          <span className="r4-metal-pill-inner px-2.5 py-1 text-[10.5px] font-semibold tracking-tight sm:px-3.5 sm:py-1.5 sm:text-xs">
+            Detalles
+          </span>
+        </button>
+        <AnimatedPrice value={CALZADO_A1WIN.price} start={seen} />
+      </div>
+
+      {/* Capa desplegada: nombre, variante, colores interactivos, 5 estrellas, tallas de calzado 36–45, qty y Agregar */}
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          background:
+            "linear-gradient(to top, rgba(7,7,9,0.99) 0%, rgba(7,7,9,0.96) 60%, rgba(7,7,9,0.82) 78%, rgba(7,7,9,0.42) 92%, rgba(7,7,9,0.16) 100%)",
+        }}
+        className={`absolute inset-0 z-20 flex flex-col justify-end p-2.5 text-white transition-all duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] sm:justify-center sm:p-4 sm:pt-10 ${
+          open ? "pointer-events-auto translate-y-0 opacity-100" : "pointer-events-none translate-y-4 opacity-0"
+        }`}
+      >
+        <span className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#c5ff33] sm:text-[11px]">
+          {cur.code} · {cur.label}
+        </span>
+        <h3 className="mt-0.5 text-[14px] font-bold leading-tight text-white sm:text-[20px]">
+          {CALZADO_A1WIN.name}
+        </h3>
+        <p className="mt-0.5 hidden line-clamp-2 text-[12px] leading-snug text-white/80 sm:block">
+          {CALZADO_A1WIN.description}
+        </p>
+
+        {/* 5 estrellas doradas */}
+        <div className="mt-1 flex items-center justify-between gap-2 sm:mt-2">
+          <div className="flex items-center gap-1">
+            <div className="flex items-center gap-0.5 text-[#facc15]">
+              {[0, 1, 2, 3, 4].map((idx) => (
+                <svg
+                  key={idx}
+                  className="r4-star-glint size-3 sm:size-3.5"
+                  style={{ animationDelay: `${idx * 120}ms` }}
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path d="M12 2.4l2.9 5.88 6.49.94-4.7 4.58 1.11 6.46L12 17.2l-5.8 3.06 1.11-6.46-4.7-4.58 6.49-.94L12 2.4z" />
+                </svg>
+              ))}
+            </div>
+            <span className="text-[10px] font-semibold text-amber-200/90 sm:text-xs">{CALZADO_A1WIN.rating.toFixed(1)}</span>
+          </div>
+
+          {/* Selector de color rápido también dentro del detalle */}
+          <div className="flex items-center gap-1.5">
+            {variants.map((v, idx) => (
+              <button
+                key={v.id}
+                type="button"
+                onClick={(e) => swapColor(idx, e)}
+                title={v.label}
+                className={`size-5 overflow-hidden rounded-full border transition ${
+                  idx === colorIdx ? "scale-115 border-[#c5ff33] ring-1 ring-[#c5ff33]" : "border-white/35 opacity-80"
+                }`}
+              >
+                <span className="block h-1/2 w-full" style={{ backgroundColor: v.upperHex }} />
+                <span className="block h-1/2 w-full border-t border-black/20" style={{ backgroundColor: v.soleHex }} />
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Tallas de calzado 36–45 */}
+        <span className="mt-1.5 block text-[9.5px] font-semibold uppercase tracking-wider text-white/60 sm:mt-2 sm:text-[10.5px]">
+          Talla calzado (EU / VE)
+        </span>
+        <div className="mt-1 grid grid-cols-5 gap-1">
+          {SHOE_SIZES.map((s) => {
+            const active = size === s;
+            return (
+              <button
+                key={s}
+                type="button"
+                onClick={() => setSize(s)}
+                className={`rounded-full border py-0.5 text-center text-[9.5px] transition sm:py-1 sm:text-[11px] ${
+                  active
+                    ? "border-[#c5ff33] bg-[#c5ff33] font-bold text-black"
+                    : "border-white/22 font-medium text-white/85 hover:border-white/55"
+                }`}
+              >
+                {s}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Sumador editable hasta 5.000 + StarButton Agregar */}
+        <div className="mt-2 flex flex-col gap-1.5 sm:mt-3 sm:flex-row sm:items-center">
+          <div className="flex h-7 items-center justify-between rounded-full border border-white/22 bg-white/10 px-1 backdrop-blur sm:h-9">
+            <button
+              type="button"
+              onClick={() => applyQty(qty - 1)}
+              aria-label="Restar pares"
+              className="grid size-5 place-items-center rounded-full text-white/85 hover:bg-white/15 sm:size-6"
+            >
+              <Minus className="size-2.5 sm:size-3" strokeWidth={2.5} />
+            </button>
+            <input
+              type="number"
+              min={1}
+              max={MAX_ORDER_QTY}
+              value={qtyInput}
+              onChange={(e) => {
+                setQtyInput(e.target.value);
+                const parsed = Number.parseInt(e.target.value, 10);
+                if (!Number.isNaN(parsed)) setQty(Math.min(MAX_ORDER_QTY, Math.max(1, parsed)));
+              }}
+              onBlur={() => applyQty(qty)}
+              aria-label="Cantidad de pares"
+              className="w-11 bg-transparent text-center text-[11px] font-bold tabular-nums text-white focus:outline-none sm:w-12 sm:text-xs [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            />
+            <button
+              type="button"
+              onClick={() => applyQty(qty + 1)}
+              aria-label="Sumar pares"
+              className="grid size-5 place-items-center rounded-full text-white/85 hover:bg-white/15 sm:size-6"
+            >
+              <Plus className="size-2.5 sm:size-3" strokeWidth={2.5} />
+            </button>
+          </div>
+          <StarButton
+            onClick={handleAdd}
+            lightColor="#c5ff33"
+            duration={2.2}
+            className="h-8 w-full flex-1 px-2 text-[11px] font-bold sm:h-9 sm:px-3 sm:text-xs"
+          >
+            <ShoppingCart className="size-3 text-[#c5ff33] sm:size-3.5" />
+            <span>{addedHint ? `✓ ${qty}× EU ${size}` : "Agregar"}</span>
+          </StarButton>
+        </div>
+      </div>
+    </article>
+  );
+}
+
 /** 5 · Modelos existentes (Catálogo oficial):
- *  4 chaquetas por fila en PC, 2 por fila en teléfono, cierre automático al salir el cursor o deslizar en móvil,
- *  tallas Adultos + Niños, y capacidad hasta 5.000 unidades por modelo. */
+ *  Botones StarButton verde fluorescente para Chaquetas (Cortaviento 25 / Cuello Mao / Cuello Presentación),
+ *  Calzados A1WIN ($45,99 con animación de cambio de color) y Franelas (Manga corta / Manga larga / Sin manga). */
 export function Catalog() {
-  const [ref, seen] = useInView<HTMLElement>(0.15);
+  const [ref, seen] = useInView<HTMLElement>(0.12);
   const { totalQty, setCartOpen } = useCart();
+
+  const [mainCat, setMainCat] = useState<MainCategory>("chaquetas");
+  const [jacketSub, setJacketSub] = useState<JacketSubType>("cortaviento");
+  const [shirtSub, setShirtSub] = useState<ShirtSubType>("manga-corta");
   const [openId, setOpenId] = useState<string | null>(null);
   const openScrollYRef = useRef(0);
 
-  // En móvil (y al scrollear la página), si la persona desliza hacia arriba o abajo se cierra automáticamente la tarjeta abierta
   useEffect(() => {
     if (!openId) return;
     openScrollYRef.current = window.scrollY;
@@ -381,6 +784,15 @@ export function Catalog() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, [openId]);
+
+  const displayedProducts: CatalogProduct[] =
+    mainCat === "chaquetas"
+      ? jacketSub === "cortaviento"
+        ? CATALOGO_MODELOS
+        : CHAQUETAS_OTRAS.filter((p) => p.subType === jacketSub)
+      : mainCat === "franelas"
+        ? FRANELAS_CATALOGO.filter((p) => p.subType === shirtSub)
+        : [];
 
   return (
     <section
@@ -394,7 +806,7 @@ export function Catalog() {
       className="relative z-10 min-h-[100svh] w-full bg-[#ececec] px-3.5 py-24 text-neutral-900 sm:px-8"
     >
       <div className="mx-auto max-w-[1480px]">
-        <header className="mb-8 flex flex-wrap items-center justify-between gap-4 sm:mb-10">
+        <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div>
             <Typed
               as="h2"
@@ -406,7 +818,7 @@ export function Catalog() {
               className="text-[clamp(1.75rem,3vw,2.75rem)] leading-tight tracking-[-0.03em]"
             />
             <p className="mt-1 text-xs text-neutral-500 sm:text-sm">
-              Toca cualquier cápsula para elegir tallas de adultos o niños (hasta 5.000 uds por modelo).
+              Explora nuestras líneas de confección y calzado. Toca cualquier cápsula para elegir talla y agregar al carrito.
             </p>
           </div>
 
@@ -435,19 +847,133 @@ export function Catalog() {
           </div>
         </header>
 
-        {/* PC: 4 chaquetas por fila (como en el PDF). Teléfono: 2 chaquetas por fila */}
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 lg:gap-5">
-          {CATALOGO_MODELOS.map((product) => (
-            <ProductCard
-              key={product.id}
-              product={product}
-              seen={seen}
-              open={openId === product.id}
-              onOpen={() => setOpenId(product.id)}
-              onClose={() => setOpenId((cur) => (cur === product.id ? null : cur))}
-            />
-          ))}
+        {/* Selector principal con efecto StarButton verde fluorescente: Chaquetas · Calzados · Franelas */}
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className="mb-4 flex flex-wrap items-center gap-2.5 sm:gap-3"
+          role="tablist"
+          aria-label="Categorías de catálogo"
+        >
+          {(
+            [
+              { id: "chaquetas", label: "Chaquetas" },
+              { id: "calzados", label: "Calzados" },
+              { id: "franelas", label: "Franelas" },
+            ] as const
+          ).map((tab) => {
+            const active = mainCat === tab.id;
+            return (
+              <StarButton
+                key={tab.id}
+                role="tab"
+                aria-selected={active}
+                lightColor="#c5ff33"
+                glowAura={active}
+                duration={active ? 2.1 : 3.6}
+                onClick={() => {
+                  setMainCat(tab.id);
+                  setOpenId(null);
+                }}
+                className={`h-10 px-5 text-xs font-bold sm:h-11 sm:px-6 sm:text-[13.5px] ${
+                  active
+                    ? "border-[#c5ff33] bg-[#0b0c0f] text-[#c5ff33] shadow-[0_8px_24px_rgba(197,255,51,0.22)]"
+                    : "border-black/20 bg-neutral-900/85 text-white/80 opacity-85 hover:opacity-100"
+                }`}
+              >
+                {tab.label}
+              </StarButton>
+            );
+          })}
         </div>
+
+        {/* Sub-secciones según categoría activa */}
+        {mainCat === "chaquetas" && (
+          <div onClick={(e) => e.stopPropagation()} className="mb-7 flex flex-wrap items-center gap-2">
+            {JACKET_SUBS.map((sub) => {
+              const active = jacketSub === sub.id;
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => {
+                    setJacketSub(sub.id);
+                    setOpenId(null);
+                  }}
+                  className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition ${
+                    active
+                      ? "border-neutral-950 bg-neutral-950 text-[#c5ff33] shadow-sm"
+                      : "border-black/12 bg-white text-neutral-700 hover:border-black/35 hover:text-neutral-950"
+                  }`}
+                >
+                  {sub.label}
+                </button>
+              );
+            })}
+            {jacketSub === "cortaviento" && (
+              <span className="ml-auto hidden text-[11px] font-medium text-neutral-500 md:inline">
+                Ordenado por gama: Oscuros → Azules → Verdes → Claros y Fuertes
+              </span>
+            )}
+          </div>
+        )}
+
+        {mainCat === "franelas" && (
+          <div onClick={(e) => e.stopPropagation()} className="mb-7 flex flex-wrap items-center gap-2">
+            {SHIRT_SUBS.map((sub) => {
+              const active = shirtSub === sub.id;
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => {
+                    setShirtSub(sub.id);
+                    setOpenId(null);
+                  }}
+                  className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition ${
+                    active
+                      ? "border-neutral-950 bg-neutral-950 text-[#c5ff33] shadow-sm"
+                      : "border-black/12 bg-white text-neutral-700 hover:border-black/35 hover:text-neutral-950"
+                  }`}
+                >
+                  {sub.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {mainCat === "calzados" && (
+          <div className="mb-7 flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-2 rounded-full border border-black/10 bg-white px-4 py-1.5 text-xs font-semibold text-neutral-800">
+              Línea A1WIN · 4 combinaciones de color en la misma cápsula · Toca los círculos para cambiar color
+            </span>
+          </div>
+        )}
+
+        {/* GRID DE CÁPSULAS: 4 columnas en PC, 2 columnas en teléfono */}
+        {mainCat === "calzados" ? (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5">
+            <A1WinSneakerCard
+              seen={seen}
+              open={openId === CALZADO_A1WIN.id}
+              onOpen={() => setOpenId(CALZADO_A1WIN.id)}
+              onClose={() => setOpenId((cur) => (cur === CALZADO_A1WIN.id ? null : cur))}
+            />
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 lg:gap-5">
+            {displayedProducts.map((product) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                seen={seen}
+                open={openId === product.id}
+                onOpen={() => setOpenId(product.id)}
+                onClose={() => setOpenId((cur) => (cur === product.id ? null : cur))}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );

@@ -92,13 +92,21 @@ export function CartDrawer() {
                     >
                       {/* Encabezado único del modelo (sin repetir la imagen aunque tenga varias tallas) */}
                       <div className="flex items-center gap-3">
-                        <img
-                          src={group.image}
-                          alt={group.name}
-                          className={`h-16 w-14 shrink-0 rounded-xl border border-black/6 bg-white ${
-                            group.isTexture ? "object-cover" : "object-contain p-1"
-                          }`}
-                        />
+                        {group.image ? (
+                          <img
+                            src={group.image}
+                            alt={group.name}
+                            className={`h-16 w-14 shrink-0 rounded-xl border border-black/6 bg-white ${
+                              group.isTexture ? "object-cover" : "object-contain p-1"
+                            }`}
+                          />
+                        ) : (
+                          <div className="grid h-16 w-14 shrink-0 place-items-center rounded-xl border border-dashed border-black/15 bg-white p-1 text-center">
+                            <span className="text-[8.5px] font-bold uppercase leading-tight text-neutral-400">
+                              {group.code}
+                            </span>
+                          </div>
+                        )}
                         <div className="min-w-0 flex-1">
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">

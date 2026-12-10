@@ -404,7 +404,7 @@ function createCarousel(
   let W = Math.max(1, mount.clientWidth);
   let H = Math.max(1, mount.clientHeight);
   const panelHFor = () =>
-    Math.max(180, Math.min(options.panelHeight, Math.round(H * 0.8)));
+    Math.max(220, Math.min(options.panelHeight, Math.round(H * 0.86)));
   let PANEL_H = panelHFor();
   const GAP = options.gap;
   const EASE = reduced ? 0.28 : 0.09;
@@ -433,7 +433,7 @@ function createCarousel(
   renderer.domElement.style.display = "block";
   renderer.domElement.style.width = "100%";
   renderer.domElement.style.height = "100%";
-  renderer.domElement.style.touchAction = "none";
+  renderer.domElement.style.touchAction = "pan-y";
   renderer.domElement.style.userSelect = "none";
   renderer.domElement.setAttribute("aria-hidden", "true");
   mount.appendChild(renderer.domElement);
@@ -1564,7 +1564,7 @@ export function LiquidGlassCarousel({
       <p
         ref={titleRef}
         className={cn(
-          "pointer-events-none absolute left-1/2 top-[3%] z-10 m-0 text-center text-[15px] font-semibold tracking-[-0.02em] opacity-0 sm:text-[17px]",
+          "pointer-events-none absolute left-1/2 bottom-[168px] z-10 m-0 whitespace-nowrap rounded-full border border-white/18 bg-black/62 px-4 py-1 text-center text-[12.5px] font-semibold tracking-[-0.015em] opacity-0 backdrop-blur-md sm:bottom-[116px] sm:text-[14.5px]",
           txtCls,
         )}
       >
@@ -1573,8 +1573,8 @@ export function LiquidGlassCarousel({
       <p
         ref={counterRef}
         className={cn(
-          "pointer-events-none absolute bottom-[3.5%] left-1/2 z-10 m-0 text-center text-[12px] font-medium tabular-nums tracking-[0.14em] opacity-0 sm:text-[13px]",
-          isDarkBg ? "text-white/75" : "text-black/75",
+          "pointer-events-none absolute bottom-[144px] left-1/2 z-10 m-0 text-center text-[11px] font-medium tabular-nums tracking-[0.18em] opacity-0 sm:bottom-[92px] sm:text-[12px]",
+          isDarkBg ? "text-white/80" : "text-black/75",
         )}
       >
         {pad(active + 1)} / {pad(items.length)}

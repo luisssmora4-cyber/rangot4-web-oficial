@@ -1,201 +1,402 @@
 import { jsPDF } from "jspdf";
-import type { CartItem } from "@/context/CartContext";
+import { groupCartItems, type CartItem, type ModelColorOverride } from "@/context/CartContext";
+import { getProductColorConfig } from "@/data/catalog";
+import { getMilitaryRank } from "@/data/militaryRanks";
+import type { JacketCustomization } from "@/components/site/JacketCustomizer";
+
+export interface SignaturePayload {
+  kind: "draw" | "type" | "image" | "pdf";
+  /** Imagen PNG/JPEG en DataURL lista para incrustar en la caja de firma del PDF */
+  imageDataUrl?: string;
+  /** Texto firmado o nombre del archivo PDF adjuntado */
+  label: string;
+  signedAt: string;
+}
 
 export interface OrderPdfData {
   folio: string;
+  clientKind: "Personal" | "Empresa";
   customerName: string;
+  companyName: string;
   email: string;
   phone: string;
-  organization: string;
-  orderType: string;
-  colors: string;
-  texture: string | null;
-  sizesSummary: string;
-  totalUnits: number;
-  customization: string;
-  notes: string;
   items: CartItem[];
-  manualModel: string;
+  manualModelCode: string;
+  manualModelName: string;
+  manualQty: number;
+  selectedSizes: string[];
+  colorOverrides: Record<string, ModelColorOverride>;
+  texture: string | null;
+  customization: JacketCustomization;
+  notes: string;
   estimatedTotal: number;
+  signature?: SignaturePayload | null;
 }
 
-/** Genera y descarga una Ficha Oficial de Pedido RangoT4 en PDF editorial limpio. */
-export function downloadOrderPdf(data: OrderPdfData) {
+function fmtUSD(v: number) {
+  return `$${v.toFixed(2).replace(".", ",")}`;
+}
+
+function safeAddImage(doc: jsPDF, dataUrl: string, x: number, y: number, w: number, h: number) {
+  try {
+    const fmt = dataUrl.includes("image/jpeg") || dataUrl.includes("image/jpg") ? "JPEG" : "PNG";
+    doc.addImage(dataUrl, fmt, x, y, w, h, undefined, "FAST");
+  } catch {
+    // Si una imagen subida es SVG/WebP incompatible con jsPDF, se documenta por nombre sin romper el PDF
+  }
+}
+
+/** Construye el documento jsPDF completo con facturación agrupada, paletas de sublimación,
+ *  ficha de 5 zonas (cm + grados militares + orientación de mangas) y bloque de firma digital. */
+export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const W = doc.internal.pageSize.getWidth();
-  const M = 16;
+  const H = doc.internal.pageSize.getHeight();
+  const M = 14;
+  let y = 0;
 
-  // Banda superior oscura editorial
+  const ensureSpace = (needed: number) => {
+    if (y + needed > H - 22) {
+      doc.addPage();
+      y = 18;
+    }
+  };
+
+  // === CABECERA EDITORIAL OSCURA ===
   doc.setFillColor(10, 10, 12);
-  doc.rect(0, 0, W, 38, "F");
-  // Línea de acento verde fluorescente RangoT4
+  doc.rect(0, 0, W, 34, "F");
   doc.setFillColor(197, 255, 51);
-  doc.rect(0, 38, W, 1.8, "F");
+  doc.rect(0, 34, W, 1.8, "F");
 
   doc.setTextColor(255, 255, 255);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(22);
-  doc.text("RANGOT4", M, 18);
+  doc.setFontSize(20);
+  doc.text("RANGOT4", M, 16);
 
   doc.setFont("helvetica", "normal");
-  doc.setFontSize(9.5);
+  doc.setFontSize(8.5);
   doc.setTextColor(197, 255, 51);
-  doc.text("CONFECCIÓN TEXTIL PERSONALIZADA · 100% HECHA EN VENEZUELA", M, 26);
+  doc.text("FICHA TÉCNICA Y FACTURACIÓN DE PEDIDO · HECHO EN VENEZUELA", M, 24);
 
-  doc.setTextColor(210, 210, 215);
-  doc.setFontSize(9);
+  doc.setTextColor(210, 212, 218);
+  doc.setFontSize(8.5);
   const dateStr = new Date().toLocaleDateString("es-VE", { day: "2-digit", month: "short", year: "numeric" });
-  doc.text(`FICHA DE PEDIDO: ${data.folio}`, W - M, 17, { align: "right" });
-  doc.text(`FECHA: ${dateStr}`, W - M, 24, { align: "right" });
-  doc.text("rangot4.com · +58 424-1218813", W - M, 31, { align: "right" });
+  doc.text(`FOLIO: ${data.folio}`, W - M, 14, { align: "right" });
+  doc.text(`FECHA: ${dateStr}`, W - M, 20.5, { align: "right" });
+  doc.text("rangot4.com · +58 424-1218813", W - M, 27, { align: "right" });
 
-  let y = 50;
+  y = 44;
 
-  // Sección 1: Datos del cliente
+  // === 1. DATOS DEL CLIENTE ===
   doc.setTextColor(15, 15, 18);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(11);
-  doc.text("1. DATOS DEL CLIENTE", M, y);
-  doc.setDrawColor(225, 225, 228);
-  doc.line(M, y + 2, W - M, y + 2);
-  y += 9;
-
-  doc.setFontSize(9.5);
-  const leftFields = [
-    ["Cliente:", data.customerName || "Sin especificar"],
-    ["Correo:", data.email || "Sin especificar"],
-    ["Tipo de pedido:", data.orderType],
-  ];
-  const rightFields = [
-    ["WhatsApp / Tel.:", data.phone || "Sin especificar"],
-    ["Empresa / Unidad:", data.organization || "Particular"],
-    ["Unidades totales:", String(data.totalUnits)],
-  ];
-
-  leftFields.forEach(([k, v], idx) => {
-    const ry = y + idx * 7;
-    doc.setFont("helvetica", "bold");
-    doc.setTextColor(90, 90, 96);
-    doc.text(k, M, ry);
-    doc.setFont("helvetica", "normal");
-    doc.setTextColor(18, 18, 22);
-    doc.text(v.slice(0, 42), M + 30, ry);
-  });
-
-  rightFields.forEach(([k, v], idx) => {
-    const ry = y + idx * 7;
-    doc.setFont("helvetica", "bold");
-    doc.setTextColor(90, 90, 96);
-    doc.text(k, W / 2 + 4, ry);
-    doc.setFont("helvetica", "normal");
-    doc.setTextColor(18, 18, 22);
-    doc.text(v.slice(0, 38), W / 2 + 38, ry);
-  });
-
-  y += 28;
-
-  // Sección 2: Prendas del pedido
-  doc.setTextColor(15, 15, 18);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(11);
-  doc.text("2. DETALLE DE PRENDAS", M, y);
+  doc.setFontSize(10.5);
+  doc.text("1. DATOS DEL CLIENTE Y FACTURACIÓN", M, y);
+  doc.setDrawColor(220, 222, 228);
   doc.line(M, y + 2, W - M, y + 2);
   y += 8;
 
-  if (data.items.length > 0) {
-    // Cabecera de tabla
-    doc.setFillColor(242, 242, 245);
-    doc.rect(M, y, W - M * 2, 8, "F");
-    doc.setFontSize(8.5);
-    doc.setFont("helvetica", "bold");
-    doc.setTextColor(60, 60, 66);
-    doc.text("CÓDIGO", M + 3, y + 5.5);
-    doc.text("MODELO", M + 32, y + 5.5);
-    doc.text("TALLA", M + 102, y + 5.5);
-    doc.text("CANT.", M + 124, y + 5.5);
-    doc.text("SUBTOTAL", W - M - 3, y + 5.5, { align: "right" });
-    y += 12;
+  const grouped = groupCartItems(data.items);
+  const totalUnits = grouped.length > 0 ? grouped.reduce((s, g) => s + g.totalQty, 0) : data.manualQty;
 
+  doc.setFontSize(9);
+  const leftFields: [string, string][] = [
+    ["Modalidad:", data.clientKind],
+    ["Cliente:", data.customerName || "Sin especificar"],
+    ["Correo:", data.email || "Sin especificar"],
+  ];
+  const rightFields: [string, string][] = [
+    ["Empresa / Unidad:", data.clientKind === "Empresa" ? data.companyName || "Por confirmar" : "Particular"],
+    ["WhatsApp / Tel.:", data.phone || "Sin especificar"],
+    ["Total de prendas:", `${totalUnits.toLocaleString("es-VE")} unidad(es)`],
+  ];
+
+  leftFields.forEach(([k, v], idx) => {
+    const ry = y + idx * 6.2;
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(90, 92, 98);
+    doc.text(k, M, ry);
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(9.5);
     doc.setTextColor(18, 18, 22);
-    for (const item of data.items) {
-      doc.text(item.code, M + 3, y);
-      doc.text(item.name.slice(0, 34), M + 32, y);
-      doc.text(item.size, M + 102, y);
-      doc.text(String(item.qty), M + 126, y);
-      doc.text(`$${(item.qty * item.price).toFixed(2).replace(".", ",")}`, W - M - 3, y, { align: "right" });
-      doc.setDrawColor(238, 238, 242);
-      doc.line(M, y + 2.5, W - M, y + 2.5);
-      y += 8;
-    }
+    doc.text(v.slice(0, 42), M + 28, ry);
+  });
 
-    // Total estimado
-    y += 3;
-    doc.setFillColor(12, 12, 15);
-    doc.roundedRect(W - M - 66, y - 4, 66, 11, 2, 2, "F");
+  rightFields.forEach(([k, v], idx) => {
+    const ry = y + idx * 6.2;
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(9.5);
-    doc.setTextColor(197, 255, 51);
-    doc.text(`TOTAL EST.: $${data.estimatedTotal.toFixed(2).replace(".", ",")}`, W - M - 4, y + 3, { align: "right" });
-    y += 16;
-  } else {
+    doc.setTextColor(90, 92, 98);
+    doc.text(k, W / 2 + 2, ry);
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(9.5);
-    doc.setTextColor(40, 40, 46);
-    doc.text(`Modelo / Línea solicitada: ${data.manualModel || "Diseño personalizado a medida"}`, M, y + 4);
-    doc.text(`Distribución de tallas: ${data.sizesSummary || "Por definir con asesoría C.L.E.O."}`, M, y + 11);
-    y += 20;
-  }
+    doc.setTextColor(18, 18, 22);
+    doc.text(v.slice(0, 38), W / 2 + 34, ry);
+  });
 
-  // Sección 3: Especificaciones técnicas y acabados
+  y += 24;
+
+  // === 2. PRENDAS, TALLAS Y PALETA DE COLORES ===
+  ensureSpace(40);
   doc.setTextColor(15, 15, 18);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(11);
-  doc.text("3. ESPECIFICACIONES DE CONFECCIÓN", M, y);
-  doc.setDrawColor(225, 225, 228);
+  doc.setFontSize(10.5);
+  doc.text("2. PRENDAS, TALLAS Y PALETA DE SUBLIMACIÓN", M, y);
+  doc.setDrawColor(220, 222, 228);
   doc.line(M, y + 2, W - M, y + 2);
-  y += 9;
+  y += 7;
 
-  const specs = [
-    ["Colores deseados:", data.colors || "Según modelo base seleccionado"],
-    ["Textura exclusiva:", data.texture || "Estándar del modelo"],
-    ["Tallas seleccionadas:", data.sizesSummary || "Ver tabla de prendas"],
-    ["Personalización:", data.customization],
-  ];
-  doc.setFontSize(9.5);
-  for (const [k, v] of specs) {
+  doc.setFillColor(242, 243, 246);
+  doc.rect(M, y, W - M * 2, 7, "F");
+  doc.setFontSize(8);
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(65, 67, 74);
+  doc.text("CÓDIGO / MODELO", M + 2.5, y + 4.8);
+  doc.text("DESGLOSE DE TALLAS", M + 66, y + 4.8);
+  doc.text("UDS", M + 138, y + 4.8);
+  doc.text("SUBTOTAL", W - M - 2.5, y + 4.8, { align: "right" });
+  y += 10.5;
+
+  const modelList =
+    grouped.length > 0
+      ? grouped
+      : [
+          {
+            code: data.manualModelCode,
+            name: data.manualModelName,
+            totalQty: data.manualQty,
+            subtotal: data.estimatedTotal,
+            entries: data.selectedSizes.map((s) => ({ size: s, qty: Math.max(1, Math.round(data.manualQty / Math.max(1, data.selectedSizes.length))) })),
+          },
+        ];
+
+  for (const m of modelList) {
+    ensureSpace(22);
+    const sizeText = m.entries.map((e) => `${e.size} (${e.qty})`).join(" · ");
+    const sizeLines = doc.splitTextToSize(sizeText, 68);
     doc.setFont("helvetica", "bold");
-    doc.setTextColor(90, 90, 96);
-    doc.text(k, M, y);
-    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.8);
     doc.setTextColor(18, 18, 22);
-    const lines = doc.splitTextToSize(v, W - M * 2 - 42);
-    doc.text(lines, M + 42, y);
-    y += Math.max(7, lines.length * 5.2 + 2);
+    doc.text(`${m.code} · ${m.name}`.slice(0, 34), M + 2.5, y);
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.2);
+    doc.setTextColor(45, 47, 54);
+    doc.text(sizeLines, M + 66, y);
+
+    doc.setFont("helvetica", "bold");
+    doc.text(String(m.totalQty), M + 138, y);
+    doc.text(fmtUSD(m.subtotal), W - M - 2.5, y, { align: "right" });
+
+    const rowH = Math.max(6, sizeLines.length * 4.2);
+    y += rowH;
+
+    // Paleta de sublimación para este modelo (estándar o tono aprobado ajustado para este pedido)
+    const cfg = getProductColorConfig(m.code);
+    const override = data.colorOverrides[m.code];
+    const activeSwatches = override ? override.swatches : cfg.basePalette;
+    const toneTag = override ? `Tono ajustado para pedido: ${override.label}` : `Paleta base oficial: ${cfg.colorFamily}`;
+
+    doc.setFontSize(7.5);
+    doc.setFont("helvetica", "italic");
+    doc.setTextColor(95, 98, 106);
+    doc.text(toneTag, M + 2.5, y + 1);
+
+    let sx = M + 84;
+    for (const sw of activeSwatches.slice(0, 4)) {
+      const hex = sw.hex.replace("#", "");
+      const r = parseInt(hex.slice(0, 2), 16) || 30;
+      const g = parseInt(hex.slice(2, 4), 16) || 30;
+      const b = parseInt(hex.slice(4, 6), 16) || 30;
+      doc.setFillColor(r, g, b);
+      doc.setDrawColor(190, 192, 198);
+      doc.rect(sx, y - 2, 3.2, 3.2, "FD");
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(6.8);
+      doc.setTextColor(65, 67, 74);
+      doc.text(sw.name.slice(0, 13), sx + 4.2, y + 0.6);
+      sx += 24;
+    }
+
+    doc.setDrawColor(235, 236, 240);
+    doc.line(M, y + 3.5, W - M, y + 3.5);
+    y += 7.5;
   }
 
-  if (data.notes.trim()) {
-    y += 3;
+  // Bloque total facturación
+  doc.setFillColor(12, 12, 16);
+  doc.roundedRect(W - M - 68, y - 2, 68, 10, 2, 2, "F");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9.5);
+  doc.setTextColor(197, 255, 51);
+  doc.text(`TOTAL FACTURACIÓN: ${fmtUSD(data.estimatedTotal)}`, W - M - 4, y + 4.5, { align: "right" });
+  if (data.texture) {
     doc.setFont("helvetica", "bold");
-    doc.setTextColor(90, 90, 96);
-    doc.text("Notas adicionales:", M, y);
-    y += 5.5;
+    doc.setFontSize(8);
+    doc.setTextColor(40, 42, 48);
+    doc.text(`Textura VIP seleccionada: ${data.texture}`, M, y + 4.5);
+  }
+  y += 15;
+
+  // === 3. ESPECIFICACIÓN DE 5 ZONAS (LOGOS, NOMBRES, GRADO MILITAR Y PROPORCIONES) ===
+  ensureSpace(58);
+  doc.setTextColor(15, 15, 18);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10.5);
+  doc.text("3. PERSONALIZACIÓN DE LOGOS, NOMBRES Y MEDIDAS (5 ZONAS)", M, y);
+  doc.setDrawColor(220, 222, 228);
+  doc.line(M, y + 2, W - M, y + 2);
+  y += 8;
+
+  const c = data.customization;
+  const rank = getMilitaryRank(c.rightChest.rankId);
+
+  const zonesSummary: { title: string; detail: string; img?: string | null }[] = [
+    {
+      title: "Frente Izquierdo",
+      detail: c.leftChest.logoUrl
+        ? `Logo cargado (${c.leftChest.logoName || "imagen"}) · Tamaño: ${c.leftChest.sizeCm} cm a proporción.`
+        : `Sin logo cargado aún (escala reservada: ${c.leftChest.sizeCm} cm).`,
+      img: c.leftChest.logoUrl,
+    },
+    {
+      title: "Frente Derecho",
+      detail: [
+        c.rightChest.nameText.trim() ? `Nombre: "${c.rightChest.nameText.trim().toUpperCase()}" (1,3 cm de alto)` : "Sin nombre",
+        rank.id !== "none" ? `Grado FANB: ${rank.label}` : "",
+        c.rightChest.logoUrl ? `Logo adicional: ${c.rightChest.logoName || "cargado"} (${c.rightChest.logoSizeCm} cm)` : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      img: c.rightChest.logoUrl,
+    },
+    {
+      title: "Espalda + Inferior",
+      detail: [
+        c.back.logoUrl ? `Logo espalda (${c.back.sizeCm} cm)` : "",
+        c.back.text.trim() ? `Texto espalda: "${c.back.text.trim().toUpperCase()}" (${c.back.sizeCm} cm)` : "",
+        c.back.lowerLogoUrl || c.back.lowerText.trim()
+          ? `Zona inferior (${c.back.lowerSizeCm} cm): ${c.back.lowerText.trim() || c.back.lowerLogoName || "Logo"}`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" · ") || "Espalda limpia sin aplicaciones adicionales.",
+      img: c.back.logoUrl || c.back.lowerLogoUrl,
+    },
+    {
+      title: "Manga Izquierda",
+      detail:
+        c.leftSleeve.mode === "logo"
+          ? c.leftSleeve.logoUrl
+            ? `Bandera/Logo (${c.leftSleeve.logoName || "cargado"}) · ${c.leftSleeve.logoSizeCm} cm a proporción.`
+            : `Sin bandera/logo cargado (escala: ${c.leftSleeve.logoSizeCm} cm).`
+          : `Texto a lo largo: "${c.leftSleeve.text.trim().toUpperCase() || "Por definir"}" · ${c.leftSleeve.textSizeCm} cm · Lectura ${c.leftSleeve.verticalDir === "down" ? "Hombro → Muñeca" : "Muñeca → Hombro"}.`,
+      img: c.leftSleeve.mode === "logo" ? c.leftSleeve.logoUrl : null,
+    },
+    {
+      title: "Manga Derecha",
+      detail:
+        c.rightSleeve.mode === "logo"
+          ? c.rightSleeve.logoUrl
+            ? `Bandera/Logo (${c.rightSleeve.logoName || "cargado"}) · ${c.rightSleeve.logoSizeCm} cm a proporción.`
+            : `Sin bandera/logo cargado (escala: ${c.rightSleeve.logoSizeCm} cm).`
+          : `Texto a lo largo: "${c.rightSleeve.text.trim().toUpperCase() || "Por definir"}" · ${c.rightSleeve.textSizeCm} cm · Lectura ${c.rightSleeve.verticalDir === "up" ? "Muñeca → Hombro" : "Hombro → Muñeca"}.`,
+      img: c.rightSleeve.mode === "logo" ? c.rightSleeve.logoUrl : null,
+    },
+  ];
+
+  for (const zs of zonesSummary) {
+    ensureSpace(14);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.5);
+    doc.setTextColor(20, 20, 24);
+    doc.text(zs.title, M, y);
+
     doc.setFont("helvetica", "normal");
-    doc.setTextColor(30, 30, 36);
+    doc.setFontSize(8.2);
+    doc.setTextColor(55, 58, 66);
+    const maxW = zs.img ? W - M * 2 - 52 : W - M * 2 - 36;
+    const lines = doc.splitTextToSize(zs.detail, maxW);
+    doc.text(lines, M + 34, y);
+
+    if (zs.img) {
+      safeAddImage(doc, zs.img, W - M - 13, y - 3.5, 12, 12);
+    }
+
+    const stepH = Math.max(zs.img ? 12 : 7.5, lines.length * 4.3 + 2.5);
+    doc.setDrawColor(238, 239, 243);
+    doc.line(M, y + stepH - 3.2, W - M, y + stepH - 3.2);
+    y += stepH;
+  }
+
+  // === 4. COMENTARIOS ADICIONALES ===
+  if (data.notes.trim()) {
+    ensureSpace(22);
+    y += 2;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9.5);
+    doc.setTextColor(15, 15, 18);
+    doc.text("4. COMENTARIOS E INDICACIONES ADICIONALES", M, y);
+    y += 5;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(40, 42, 48);
     const noteLines = doc.splitTextToSize(data.notes.trim(), W - M * 2);
     doc.text(noteLines, M, y);
+    y += noteLines.length * 4.5 + 5;
+  }
+
+  // === 5. FIRMA DIGITAL DE APROBACIÓN DEL CLIENTE ===
+  ensureSpace(38);
+  y += 3;
+  doc.setFillColor(247, 248, 250);
+  doc.setDrawColor(210, 213, 220);
+  doc.roundedRect(M, y, W - M * 2, 30, 2.5, 2.5, "FD");
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8.5);
+  doc.setTextColor(20, 20, 24);
+  doc.text("APROBACIÓN Y CONFORMIDAD DEL PEDIDO (FIRMA DEL CLIENTE)", M + 4, y + 6);
+
+  if (data.signature) {
+    if (data.signature.imageDataUrl) {
+      safeAddImage(doc, data.signature.imageDataUrl, M + 5, y + 8.5, 58, 17);
+    } else {
+      doc.setFont("helvetica", "italic");
+      doc.setFontSize(10);
+      doc.setTextColor(25, 25, 32);
+      doc.text(`Documento firmado: ${data.signature.label}`, M + 5, y + 18);
+    }
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(7.8);
+    doc.setTextColor(70, 74, 82);
+    doc.text(`Firmado por: ${data.customerName}`, W - M - 4, y + 13, { align: "right" });
+    doc.text(`Método: ${data.signature.label}`, W - M - 4, y + 18.5, { align: "right" });
+    doc.text(`Fecha y hora: ${data.signature.signedAt}`, W - M - 4, y + 24, { align: "right" });
+  } else {
+    doc.setFont("helvetica", "italic");
+    doc.setFontSize(8.5);
+    doc.setTextColor(140, 144, 154);
+    doc.text("Pendiente de firma del cliente antes de descargar y enviar a taller.", M + 5, y + 18);
   }
 
   // Pie de página
-  const H = doc.internal.pageSize.getHeight();
-  doc.setDrawColor(225, 225, 228);
-  doc.line(M, H - 18, W - M, H - 18);
-  doc.setFontSize(8.5);
-  doc.setTextColor(120, 120, 128);
-  doc.text("Envía esta ficha por WhatsApp al +58 424-1218813 para confirmar producción y prueba de color.", M, H - 11);
-  doc.text("RangoT4 · Venezuela", W - M, H - 11, { align: "right" });
+  doc.setDrawColor(225, 226, 232);
+  doc.line(M, H - 15, W - M, H - 15);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7.8);
+  doc.setTextColor(120, 122, 130);
+  doc.text("Envía esta ficha firmada al +58 424-1218813 para activar producción y prueba de color.", M, H - 9.5);
+  doc.text("RangoT4 Sportswear · Venezuela", W - M, H - 9.5, { align: "right" });
 
+  return doc;
+}
+
+export function createOrderPdfBlobUrl(data: OrderPdfData): string {
+  const doc = buildOrderPdfDoc(data);
+  const blob = doc.output("blob");
+  return URL.createObjectURL(blob);
+}
+
+export function downloadOrderPdf(data: OrderPdfData) {
+  const doc = buildOrderPdfDoc(data);
   const safeName = (data.customerName || "Cliente").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 26);
-  doc.save(`Pedido_RangoT4_${safeName}.pdf`);
+  doc.save(`Ficha_Pedido_RangoT4_${safeName}_${data.folio}.pdf`);
 }

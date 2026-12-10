@@ -195,11 +195,47 @@ body {
   animation-play-state: paused;
 }
 
+/* Muro en movimiento continuo de derecha a izquierda para Texturas Exclusivas */
+@keyframes r4-tex-rtl {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+.r4-tex-row {
+  display: flex;
+  width: max-content;
+  animation: r4-tex-rtl var(--dur, 58s) linear infinite;
+  will-change: transform;
+}
+
+/* Scrollbar discreta para panel scrollable del formulario avanzado (Página 7) */
+.r4-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+.r4-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.r4-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.r4-scroll::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 999px;
+}
+.r4-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(197, 255, 51, 0.55);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
   .marquee-track,
+  .r4-tex-row,
   .r4-metal-pill,
   .r4-star-glint,
   .animate-star-btn {

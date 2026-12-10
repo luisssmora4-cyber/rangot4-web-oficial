@@ -1,13 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUp, Check, FileDown, MessageCircle, ShoppingBag, Sparkles, Trash2 } from "lucide-react";
-import { ThinkingOrb } from "@/components/ui/thinking-orbs";
+import { ArrowUp, Check, FileDown, Minus, Palette, Plus, ShoppingBag, Trash2 } from "lucide-react";
 import { StarButton } from "@/components/ui/star-button";
 import { Typed, mdSegs } from "@/components/site/Typed";
+import { CleoDotOrb } from "@/components/site/CleoDotOrb";
+import { INITIAL_CUSTOMIZATION, JacketCustomizer, type JacketCustomization } from "@/components/site/JacketCustomizer";
+import { PdfSignatureWorkflow, type PdfWorkflowStage } from "@/components/site/PdfSignatureWorkflow";
 import { useCart } from "@/context/CartContext";
-import { CATALOGO_MODELOS } from "@/data/catalog";
+import {
+  ADULT_SIZES,
+  CATALOGO_MODELOS,
+  getProductColorConfig,
+  KID_SIZES,
+  MAX_ORDER_QTY,
+} from "@/data/catalog";
 import { waLink } from "@/data/site";
-import { downloadOrderPdf } from "@/lib/orderPdf";
+import type { OrderPdfData, SignaturePayload } from "@/lib/orderPdf";
 import { useInView, useVisible } from "@/hooks/useInView";
 
 interface ChatMsg {
@@ -15,33 +23,28 @@ interface ChatMsg {
   role: "cleo" | "user";
   text: string;
   suggestedSize?: string;
+  suggestColorPanel?: boolean;
 }
 
-const COLOR_PRESETS = ["Camuflado Selva", "Negro Táctico", "Arena", "Azul Naval", "Blanco Ártico", "Verde Neón"];
-const ADULT_SIZES = ["XS", "S", "M", "L", "XL", "2XL", "3XL"];
-const KID_SIZES = ["6", "8", "10", "12", "14", "16"];
 const QUICK_CHIPS = [
   "Mido 1.76 y peso 78 kg, ¿qué talla soy?",
+  "¿Puedo cambiar el tono de color?",
   "¿Trabajan tallas de niños?",
-  "¿Qué tela usan y cómo es el sublimado?",
-  "¿Cuál es el pedido mínimo para equipos?",
+  "¿Hasta cuántas prendas hacen por lote?",
 ];
 
-/** Motor inteligente de respuestas de C.L.E.O. para cálculo real de tallas y dudas de confección */
-function cleoReply(raw: string): { text: string; suggestedSize?: string } {
+/** Motor inteligente de respuestas de C.L.E.O. (tallas, colores aprobados y producción) */
+function cleoReply(raw: string): { text: string; suggestedSize?: string; suggestColorPanel?: boolean } {
   const t = raw.toLowerCase();
 
-  // Detecta estatura (m o cm) y peso (kg)
   const mHeight = t.match(/1[.,](\d{2})/) || t.match(/(\d{3})\s*cm/);
   const mWeight = t.match(/(\d{2,3})\s*(kg|kilo)/);
   if (mHeight || mWeight) {
     let cm = 174;
-    if (mHeight) {
-      cm = mHeight[0].includes("cm") ? Number(mHeight[1]) : 100 + Number(mHeight[1]);
-    }
+    if (mHeight) cm = mHeight[0].includes("cm") ? Number(mHeight[1]) : 100 + Number(mHeight[1]);
     const kg = mWeight ? Number(mWeight[1]) : Math.round((cm - 100) * 0.96);
     const bmi = kg / Math.pow(cm / 100, 2);
-    let size = "M";
+    let size: string = "M";
     if (kg < 58 && cm < 166) size = "XS";
     else if (kg < 68 && cm < 173) size = "S";
     else if (kg < 78 && cm < 180) size = "M";
@@ -54,77 +57,97 @@ function cleoReply(raw: string): { text: string; suggestedSize?: string } {
 
     const holgado = /holgad|anch|oversiz|suelt/.test(t);
     if (holgado) {
-      const idx = ADULT_SIZES.indexOf(size);
+      const idx = ADULT_SIZES.indexOf(size as (typeof ADULT_SIZES)[number]);
       if (idx >= 0 && idx < ADULT_SIZES.length - 1) size = ADULT_SIZES[idx + 1];
     }
 
     return {
-      text: `Con ${cm} cm y ~${kg} kg te recomiendo talla **${size}** en corte RangoT4${holgado ? " (ajuste táctico holgado)" : " (ajuste anatómico cómodo)"}. Si quieres usarla sobre uniforme o franela gruesa, puedes subir una talla. ¿La aplico directo a tu formulario?`,
+      text: `Con ${cm} cm y ~${kg} kg tu talla ideal RangoT4 es **${size}**${holgado ? " (corte holgado)" : " (ajuste cómodo)"}. Si la usarás sobre uniforme grueso, sube una talla. ¿La aplico al formulario?`,
       suggestedSize: size,
+    };
+  }
+
+  if (/color|tono|azul|verde|negro|arena|paleta|cambiar/.test(t)) {
+    return {
+      text: "Cada prenda tiene su paleta oficial de sublimación bloqueada por defecto para fidelidad de impresión, pero puedes abrir **Cambiar colores** en el formulario de la derecha y elegir entre los tonos aprobados de esa misma familia para tu pedido.",
+      suggestColorPanel: true,
     };
   }
 
   if (/niñ|chamo|infantil|junior/.test(t)) {
     return {
-      text: "Sí, confeccionamos línea infantil desde la talla **6 hasta la 16** (misma tela micro-ripstop y sublimado 4K). Puedes marcarlas directo en el formulario de la derecha.",
+      text: "Sí, confeccionamos tallas infantiles de la **6 a la 16** en la misma tela micro-ripstop sublimada 4K. Ya puedes marcarlas tanto en el catálogo como en tu formulario.",
     };
   }
-  if (/tela|sublim|agua|lluvia|calor|lavad|calidad/.test(t)) {
+
+  if (/cu[aá]nt|lote|mayor|5000|5\.000|empresa|m[ií]nimo/.test(t)) {
     return {
-      text: "Usamos micro-ripstop técnico hidro-repelente y sublimación digital 4K hecha en Venezuela: los colores no se destiñen ni cuartean con el sol o lavados constantes.",
+      text: "Trabajamos desde **1 sola unidad** hasta lotes institucionales de **5.000 prendas por modelo**. Puedes ajustar las cantidades exactas y las 5 zonas de logos en el formulario de la derecha.",
     };
   }
-  if (/m[ií]nimo|mayor|equipo|empresa|unidad|descuento|precio/.test(t)) {
-    return {
-      text: "Hacemos desde **1 prenda personalizada** hasta lotes corporativos e institucionales (+50 uds) con tarifa escalonada. Carga tus datos y cantidades en la encuesta y descarga tu Ficha PDF para cotización inmediata.",
-    };
-  }
+
   if (/talla|medida|mido|peso/.test(t)) {
     return {
-      text: "Para calcular tu talla exacta dime tu **estatura y peso** (por ejemplo: *mido 1.75 y peso 76 kg*) y si prefieres corte entallado u holgado.",
+      text: "Dime tu **estatura y peso** (por ejemplo: *mido 1.78 y peso 82 kg*) y te indico al instante tu talla exacta RangoT4.",
     };
   }
+
   return {
-    text: "Perfecto. Puedo calcular tu talla exacta si me pasas tu estatura y peso, o ayudarte con colores, telas y lotes para tu equipo. Cuando estés listo, genera tu Ficha PDF a la derecha.",
+    text: "Puedo calcular tu talla exacta si me pasas tu estatura y peso, guiarte para cambiar tonos permitidos de tu prenda, o ayudarte con las 5 zonas de personalización del formulario.",
   };
 }
 
-/** 7 · Asistente IA C.L.E.O. (input anark17r con salto de línea hacia abajo) + Encuesta profesional de pedido + StarButton Obtener PDF */
+function fmtUSD(v: number) {
+  return `$${v.toFixed(2).replace(".", ",")}`;
+}
+
+/** 7 · C.L.E.O. (monocromático negro/gris, centrado al inicio → orbe de puntos pensando → chat fluido)
+ *  + Formulario Avanzado scrollable internamente con facturación agrupada, paleta de sublimación con tonos permitidos,
+ *  personalizador interactivo de 5 zonas con maqueta en vivo, generación PDF con ThinkingOrb y firma digital. */
 export function CleoOrder() {
   const [ref, seen] = useInView<HTMLElement>(0.15);
   const visible = useVisible(ref);
-  const { items, removeItem, totalQty, totalAmount, selectedTexture, recommendedSize, setRecommendedSize } = useCart();
+  const {
+    items,
+    groupedItems,
+    updateQty,
+    setQty,
+    removeModel,
+    totalQty,
+    totalAmount,
+    selectedTexture,
+    recommendedSize,
+    setRecommendedSize,
+    colorOverrides,
+    setModelColorOverride,
+  } = useCart();
 
-  // Estado del chat C.L.E.O.
-  const [messages, setMessages] = useState<ChatMsg[]>([
-    {
-      id: 1,
-      role: "cleo",
-      text: "Hola, soy **C.L.E.O.**, tu asistente de tallas y confección RangoT4. Dime tu estatura y peso para recomendarte tu talla exacta, o pregúntame cualquier duda antes de pedir.",
-    },
-  ]);
-  const [input, setInput] = useState("");
+  // === ESTADO DE C.L.E.O. (centrado inicial → fase pensando mapa de puntos → chat activo) ===
+  const [chatStarted, setChatStarted] = useState(false);
   const [thinking, setThinking] = useState(false);
+  const [messages, setMessages] = useState<ChatMsg[]>([]);
+  const [input, setInput] = useState("");
   const taRef = useRef<HTMLTextAreaElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  // Estado de la encuesta profesional de pedido
+  // === ESTADO DEL FORMULARIO AVANZADO ===
+  const [clientKind, setClientKind] = useState<"Personal" | "Empresa">("Personal");
   const [customerName, setCustomerName] = useState("");
+  const [companyName, setCompanyName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [organization, setOrganization] = useState("");
-  const [orderType, setOrderType] = useState("Personal (1–5 uds)");
-  const [manualModel, setManualModel] = useState(CATALOGO_MODELOS[0].name);
-  const [selectedColors, setSelectedColors] = useState<string[]>(["Camuflado Selva"]);
-  const [customColor, setCustomColor] = useState("");
-  const [selectedSizes, setSelectedSizes] = useState<string[]>(["L"]);
+  const [manualModelCode, setManualModelCode] = useState(CATALOGO_MODELOS[0].code);
   const [manualQty, setManualQty] = useState(1);
-  const [customization, setCustomization] = useState("Sublimado 4K + Logo personalizado");
+  const [selectedSizes, setSelectedSizes] = useState<string[]>(["L"]);
+  const [colorPickerCode, setColorPickerCode] = useState<string | null>(null);
+  const [customization, setCustomization] = useState<JacketCustomization>(INITIAL_CUSTOMIZATION);
   const [notes, setNotes] = useState("");
   const [formErr, setFormErr] = useState("");
-  const [pdfSuccess, setPdfSuccess] = useState<string | null>(null);
 
-  // Sincroniza talla recomendada desde C.L.E.O.
+  // === FLUJO PDF + THINKING ORB PANTALLA COMPLETA + FIRMA ===
+  const [pdfStage, setPdfStage] = useState<PdfWorkflowStage>("closed");
+  const [pdfData, setPdfData] = useState<OrderPdfData | null>(null);
+
   useEffect(() => {
     if (recommendedSize && !selectedSizes.includes(recommendedSize)) {
       setSelectedSizes((prev) => [...prev, recommendedSize]);
@@ -139,12 +162,13 @@ export function CleoOrder() {
 
   const autoGrow = (el: HTMLTextAreaElement) => {
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 132)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
   };
 
   const sendCleo = (customText?: string) => {
     const q = (customText ?? input).trim();
     if (!q || thinking) return;
+    setChatStarted(true);
     setMessages((prev) => [...prev, { id: Date.now(), role: "user", text: q }]);
     if (!customText) {
       setInput("");
@@ -153,68 +177,100 @@ export function CleoOrder() {
     setThinking(true);
     window.setTimeout(() => {
       const r = cleoReply(q);
-      setMessages((prev) => [...prev, { id: Date.now() + 1, role: "cleo", text: r.text, suggestedSize: r.suggestedSize }]);
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: Date.now() + 1,
+          role: "cleo",
+          text: r.text,
+          suggestedSize: r.suggestedSize,
+          suggestColorPanel: r.suggestColorPanel,
+        },
+      ]);
       setThinking(false);
-    }, 1150);
+    }, 1550);
   };
 
-  const toggleColor = (c: string) =>
-    setSelectedColors((prev) => (prev.includes(c) ? prev.filter((x) => x !== c) : [...prev, c]));
   const toggleSize = (s: string) =>
-    setSelectedSizes((prev) => (prev.includes(s) ? (prev.length > 1 ? prev.filter((x) => x !== s) : prev) : [...prev, s]));
+    setSelectedSizes((prev) =>
+      prev.includes(s) ? (prev.length > 1 ? prev.filter((x) => x !== s) : prev) : [...prev, s],
+    );
 
-  const effectiveUnits = totalQty > 0 ? totalQty : manualQty;
-  const effectiveSizesSummary =
-    items.length > 0
-      ? items.map((i) => `${i.qty}× ${i.size} (${i.code})`).join(" · ")
-      : `${selectedSizes.join(", ")} (${manualQty} uds)`;
-  const effectiveColors = [...selectedColors, customColor.trim()].filter(Boolean).join(", ");
+  // Modelos activos para mostrar paletas de sublimación (si el carrito está vacío, usa el modelo de referencia)
+  const manualModelObj = CATALOGO_MODELOS.find((m) => m.code === manualModelCode) ?? CATALOGO_MODELOS[0];
+  const paletteModels =
+    groupedItems.length > 0
+      ? groupedItems.map((g) => ({ code: g.code, name: g.name }))
+      : [{ code: manualModelObj.code, name: manualModelObj.name }];
+
+  const estimatedTotal = totalAmount > 0 ? totalAmount : manualQty * manualModelObj.price;
 
   const buildOrderMessage = (folio: string) => {
     const prendas =
-      items.length > 0
-        ? items.map((i) => `• ${i.qty}× ${i.name} (${i.code}) Talla ${i.size}`).join("\n")
-        : `• ${manualQty}× ${manualModel} (Tallas: ${selectedSizes.join(", ")})`;
+      groupedItems.length > 0
+        ? groupedItems
+            .map(
+              (g) =>
+                `• ${g.name} (${g.code}) — ${g.totalQty} uds [${g.entries.map((e) => `${e.size}×${e.qty}`).join(", ")}]`,
+            )
+            .join("\n")
+        : `• ${manualQty}× ${manualModelObj.name} (${manualModelObj.code}) · Tallas: ${selectedSizes.join(", ")}`;
     return [
-      `Hola RangoT4, generé mi Ficha de Pedido ${folio}:`,
-      `Cliente: ${customerName} (${organization || "Particular"})`,
+      `Hola RangoT4, adjunto mi Ficha Oficial ${folio} firmada:`,
+      `Cliente (${clientKind}): ${customerName}${clientKind === "Empresa" && companyName ? ` · ${companyName}` : ""}`,
       `Correo: ${email} | Tel: ${phone}`,
-      `Tipo: ${orderType}`,
       `Prendas:\n${prendas}`,
-      `Colores: ${effectiveColors || "Por definir"}${selectedTexture ? ` | Textura: ${selectedTexture}` : ""}`,
-      `Acabado: ${customization}`,
-      notes.trim() ? `Notas: ${notes.trim()}` : "",
+      `Total est.: ${fmtUSD(estimatedTotal)}`,
+      selectedTexture ? `Textura VIP: ${selectedTexture}` : "",
+      notes.trim() ? `Comentarios: ${notes.trim()}` : "",
     ]
       .filter(Boolean)
       .join("\n");
   };
 
-  const handleDownloadPdf = (e: React.FormEvent) => {
+  const handleGeneratePdf = (e: React.FormEvent) => {
     e.preventDefault();
     if (!customerName.trim() || !email.trim() || !phone.trim()) {
-      setFormErr("Completa tu nombre, correo y WhatsApp para generar tu Ficha PDF.");
+      setFormErr("Completa tu nombre, correo y teléfono para compilar tu Ficha Oficial en PDF.");
+      return;
+    }
+    if (clientKind === "Empresa" && !companyName.trim()) {
+      setFormErr("Indica el nombre de tu empresa, unidad o institución.");
       return;
     }
     setFormErr("");
+
     const folio = `R4-${String(Date.now()).slice(-6)}`;
-    downloadOrderPdf({
+    const payload: OrderPdfData = {
       folio,
+      clientKind,
       customerName: customerName.trim(),
+      companyName: companyName.trim(),
       email: email.trim(),
       phone: phone.trim(),
-      organization: organization.trim(),
-      orderType,
-      colors: effectiveColors,
+      items,
+      manualModelCode: manualModelObj.code,
+      manualModelName: manualModelObj.name,
+      manualQty,
+      selectedSizes,
+      colorOverrides,
       texture: selectedTexture,
-      sizesSummary: effectiveSizesSummary,
-      totalUnits: effectiveUnits,
       customization,
       notes,
-      items,
-      manualModel,
-      estimatedTotal: totalAmount > 0 ? totalAmount : manualQty * 55.99,
-    });
-    setPdfSuccess(folio);
+      estimatedTotal,
+      signature: null,
+    };
+    setPdfData(payload);
+    setPdfStage("generating");
+
+    // Pantalla completa con ThinkingOrb mientras se construye la Ficha PDF (~1.8s)
+    window.setTimeout(() => {
+      setPdfStage("preview");
+    }, 1800);
+  };
+
+  const handleSigned = (sig: SignaturePayload) => {
+    setPdfData((prev) => (prev ? { ...prev, signature: sig } : prev));
   };
 
   return (
@@ -223,20 +279,14 @@ export function CleoOrder() {
       id="cleo"
       data-tone="dark"
       aria-label="Asistente C.L.E.O. y Ficha de Pedido"
-      className="relative z-10 min-h-[100svh] w-full overflow-hidden bg-[#070709] px-4 pb-16 pt-28 text-white sm:px-8"
+      className="relative z-10 min-h-[100svh] w-full overflow-hidden bg-[#070709] px-3.5 pb-12 pt-24 text-white sm:px-8 sm:pt-24"
       style={{
-        backgroundImage: "radial-gradient(rgba(255,255,255,0.08) 1px, transparent 1px)",
+        backgroundImage: "radial-gradient(rgba(255,255,255,0.07) 1px, transparent 1px)",
         backgroundSize: "26px 26px",
       }}
     >
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0"
-        style={{ background: "radial-gradient(ellipse 65% 50% at 50% 0%, rgba(197,255,51,0.07), transparent 70%)" }}
-      />
-
-      <div className="relative mx-auto max-w-[1440px]">
-        <header className="mb-8 text-center">
+      <div className="relative mx-auto max-w-[1480px]">
+        <header className="mb-5 text-center sm:mb-6">
           <Typed
             as="h2"
             start={seen}
@@ -244,233 +294,275 @@ export function CleoOrder() {
             segments={mdSegs("**C.L.E.O.** calcula tu talla y **arma tu pedido.**")}
             boldClass="font-bold text-white"
             lightClass="font-normal text-white/70"
-            className="text-[clamp(1.65rem,3vw,2.6rem)] leading-tight tracking-[-0.03em]"
+            className="text-[clamp(1.5rem,2.7vw,2.35rem)] leading-tight tracking-[-0.03em]"
           />
-          <p className="mt-1.5 text-sm text-white/55">
-            Resuelve medidas con nuestra IA a la izquierda y genera tu Ficha Oficial en PDF a la derecha.
+          <p className="mt-1 text-xs text-white/55 sm:text-sm">
+            Asesoría de medidas a la izquierda · Ficha avanzada con previsualización en vivo y firma PDF a la derecha.
           </p>
         </header>
 
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          {/* PANEL IZQUIERDO: CHATBOT IA C.L.E.O. */}
-          <div className="flex min-h-[540px] flex-col overflow-hidden rounded-[28px] border border-white/12 bg-[#0b0c10]/90 shadow-2xl backdrop-blur-xl lg:col-span-5 lg:min-h-[680px]">
-            <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
-              <div className="flex items-center gap-3">
-                <div className="grid size-10 place-items-center rounded-full border border-[#c5ff33]/35 bg-black">
-                  <ThinkingOrb state={thinking ? "searching" : "working"} size={32} theme="dark" color="#c5ff33" paused={!visible} />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-base font-bold tracking-[0.14em] text-white">C.L.E.O.</h3>
-                    <span className="h-2 w-2 rounded-full bg-[#c5ff33] shadow-[0_0_8px_#c5ff33]" />
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          {/* ========================================================================
+              PANEL IZQUIERDO: C.L.E.O. ESTRICTAMENTE MONOCROMÁTICO (NEGRO / GRISES)
+              Estado inicial centrado → al enviar baja la barra y activa el orbe de puntos pensando
+             ======================================================================== */}
+          <div className="relative flex min-h-[520px] flex-col overflow-hidden rounded-[28px] border border-white/12 bg-[#0b0c0e] shadow-2xl lg:col-span-5 lg:h-[700px]">
+            {/* Halo sutil monocromático blanco/gris */}
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background: "radial-gradient(ellipse 70% 45% at 50% 25%, rgba(255,255,255,0.055), transparent 72%)",
+              }}
+            />
+
+            {/* Cabecera discreta cuando el chat ya inició */}
+            {chatStarted && (
+              <div className="relative z-10 flex items-center justify-between border-b border-white/10 px-5 py-3.5">
+                <div className="flex items-center gap-3">
+                  <div className="grid size-10 place-items-center rounded-full border border-white/15 bg-black">
+                    <CleoDotOrb size={36} thinking={thinking} paused={!visible} />
                   </div>
-                  <p className="text-[11.5px] text-white/50">IA de medidas y confección RangoT4</p>
-                </div>
-              </div>
-              {recommendedSize && (
-                <span className="rounded-full border border-[#c5ff33]/40 bg-[#c5ff33]/10 px-2.5 py-1 text-[11px] font-bold text-[#c5ff33]">
-                  Talla sugerida: {recommendedSize}
-                </span>
-              )}
-            </div>
-
-            {/* Historial de conversación */}
-            <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
-              {messages.map((m) => (
-                <motion.div
-                  key={m.id}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}
-                >
-                  <div
-                    className={`max-w-[88%] whitespace-pre-wrap break-words rounded-2xl px-4 py-2.5 text-[13.5px] leading-relaxed ${
-                      m.role === "user"
-                        ? "rounded-br-sm bg-[#c5ff33] font-medium text-black"
-                        : "rounded-bl-sm border border-white/10 bg-white/[0.06] text-white/90"
-                    }`}
-                  >
-                    {m.text.split("**").map((seg, i) =>
-                      i % 2 === 1 ? (
-                        <strong key={i} className={m.role === "user" ? "font-bold" : "font-bold text-[#c5ff33]"}>
-                          {seg}
-                        </strong>
-                      ) : (
-                        <span key={i}>{seg}</span>
-                      ),
-                    )}
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm font-bold tracking-[0.16em] text-white">C.L.E.O.</h3>
+                      <span className="size-1.5 rounded-full bg-white/75" />
+                    </div>
+                    <p className="text-[11px] text-neutral-400">Asistente de tallas y confección</p>
                   </div>
-                  {m.suggestedSize && (
-                    <button
-                      type="button"
-                      onClick={() => setRecommendedSize(m.suggestedSize!)}
-                      className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-[#c5ff33]/50 bg-[#c5ff33]/12 px-3 py-1 text-[11.5px] font-semibold text-[#c5ff33] transition hover:bg-[#c5ff33] hover:text-black"
-                    >
-                      <Check className="size-3" /> Aplicar talla {m.suggestedSize} al formulario →
-                    </button>
-                  )}
-                </motion.div>
-              ))}
-
-              {thinking && (
-                <div className="flex items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.04] px-3.5 py-2.5 text-xs text-white/70 w-fit">
-                  <ThinkingOrb state="searching" size={20} theme="dark" color="#c5ff33" />
-                  <span>C.L.E.O. analizando medidas…</span>
                 </div>
-              )}
-            </div>
-
-            {/* Sugerencias rápidas */}
-            <div className="flex flex-wrap gap-1.5 px-5 pb-2.5">
-              {QUICK_CHIPS.map((chip) => (
-                <button
-                  key={chip}
-                  type="button"
-                  onClick={() => sendCleo(chip)}
-                  className="rounded-full border border-white/12 bg-white/[0.04] px-2.5 py-1 text-[11px] text-white/70 transition hover:border-[#c5ff33]/55 hover:text-[#c5ff33]"
-                >
-                  {chip}
-                </button>
-              ))}
-            </div>
-
-            {/* Barra de entrada estilo anark17r/ai-thiking-orb-and-input con expansión vertical hacia abajo */}
-            <div className="p-4 pt-1">
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  sendCleo();
-                }}
-                className="relative rounded-[24px] p-[1.5px]"
-                style={{
-                  background:
-                    "linear-gradient(95deg, rgba(197,255,51,0.45), rgba(56,189,248,0.35), rgba(197,255,51,0.6), rgba(255,255,255,0.18))",
-                }}
-              >
-                <div className="relative flex items-end gap-2 rounded-[22.5px] bg-[#0f1014] px-3.5 py-2.5">
-                  <Sparkles className="mb-2 size-4 shrink-0 text-[#c5ff33]/80" />
-                  <textarea
-                    ref={taRef}
-                    rows={1}
-                    value={input}
-                    disabled={thinking}
-                    onChange={(e) => {
-                      setInput(e.target.value);
-                      autoGrow(e.target);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" && !e.shiftKey) {
-                        e.preventDefault();
-                        sendCleo();
-                      }
-                    }}
-                    placeholder="Pregunta a C.L.E.O. (ej. mido 1.78 y peso 80 kg)…"
-                    className="max-h-32 min-h-[24px] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-1 text-[14px] leading-snug text-white whitespace-pre-wrap break-words placeholder:text-white/40 focus:outline-none disabled:opacity-60"
-                  />
-                  <button
-                    type="submit"
-                    disabled={thinking || !input.trim()}
-                    aria-label="Enviar mensaje a C.L.E.O."
-                    className="grid size-9 shrink-0 place-items-center rounded-full bg-white/12 text-white transition hover:bg-[#c5ff33] hover:text-black disabled:opacity-40"
-                  >
-                    {thinking ? (
-                      <ThinkingOrb state="searching" size={20} theme="dark" color="#c5ff33" />
-                    ) : (
-                      <ArrowUp className="size-4" strokeWidth={2.4} />
-                    )}
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
-
-          {/* PANEL DERECHO: ENCUESTA PROFESIONAL DE PEDIDO */}
-          <form
-            onSubmit={handleDownloadPdf}
-            className="flex flex-col justify-between rounded-[28px] border border-white/12 bg-[#0b0c10]/90 p-5 shadow-2xl backdrop-blur-xl sm:p-7 lg:col-span-7"
-          >
-            <div className="space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
-                <div>
-                  <span className="text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#c5ff33]">
-                    Encuesta oficial de pedido
+                {recommendedSize && (
+                  <span className="rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white">
+                    Talla: {recommendedSize}
                   </span>
-                  <h3 className="mt-0.5 text-xl font-bold tracking-tight text-white">Confirma los datos de tu confección</h3>
-                </div>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1.5 text-xs font-semibold text-white/85">
-                  <ShoppingBag className="size-3.5 text-[#c5ff33]" />
-                  {totalQty > 0 ? `${totalQty} prenda(s) desde tu carrito` : "Pedido personalizado"}
-                </span>
+                )}
               </div>
+            )}
 
-              {/* Resumen sincronizado del Carrito (si hay prendas agregadas en Página 5) */}
-              {items.length > 0 ? (
-                <div className="rounded-2xl border border-[#c5ff33]/30 bg-[#c5ff33]/[0.05] p-3.5">
-                  <div className="mb-2 flex items-center justify-between">
-                    <span className="text-xs font-bold text-[#c5ff33]">Prendas cargadas automáticamente de tu carrito</span>
-                    <span className="text-xs font-bold tabular-nums text-white">
-                      Est. ${totalAmount.toFixed(2).replace(".", ",")}
-                    </span>
+            {/* ZONA CENTRAL: ESTADO INICIAL CENTRADO vs CONVERSACIÓN + MAPA DE PUNTOS PENSANDO */}
+            {!chatStarted ? (
+              <div className="relative z-10 flex flex-1 flex-col items-center justify-center px-5 py-8 text-center sm:px-7">
+                <div className="mb-3">
+                  <CleoDotOrb size={108} thinking={false} paused={!visible} />
+                </div>
+                <h3 className="max-w-sm text-[clamp(1.45rem,2.4vw,2rem)] font-bold leading-[1.12] tracking-[-0.03em] text-white">
+                  ¿No sabes cuál es tu talla ideal?
+                </h3>
+                <p className="mt-2 text-sm font-medium text-neutral-400">C.L.E.O. te ayuda…</p>
+
+                {/* Barra centrada estilo anark17r/ai-thiking-orb-and-input (tonos negro/gris/blanco) */}
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    sendCleo();
+                  }}
+                  className="mt-7 w-full max-w-md rounded-[26px] border border-white/18 bg-[#121317] p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.65)] transition focus-within:border-white/45"
+                >
+                  <div className="flex items-end gap-2 px-3 py-1.5">
+                    <textarea
+                      ref={taRef}
+                      rows={1}
+                      value={input}
+                      onChange={(e) => {
+                        setInput(e.target.value);
+                        autoGrow(e.target);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && !e.shiftKey) {
+                          e.preventDefault();
+                          sendCleo();
+                        }
+                      }}
+                      placeholder="Ej. Mido 1.78 y peso 80 kg…"
+                      className="max-h-32 min-h-[26px] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-1 text-left text-[14px] leading-snug text-white whitespace-pre-wrap break-words placeholder:text-neutral-500 focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!input.trim()}
+                      aria-label="Preguntar a C.L.E.O."
+                      className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-black transition hover:bg-neutral-200 disabled:bg-white/15 disabled:text-white/40"
+                    >
+                      <ArrowUp className="size-4" strokeWidth={2.5} />
+                    </button>
                   </div>
-                  <div className="space-y-1.5">
-                    {items.map((it) => (
+                </form>
+
+                {/* Preguntas rápidas discretas en escala de grises */}
+                <div className="mt-5 flex max-w-md flex-wrap justify-center gap-1.5">
+                  {QUICK_CHIPS.map((chip) => (
+                    <button
+                      key={chip}
+                      type="button"
+                      onClick={() => sendCleo(chip)}
+                      className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[11px] text-neutral-400 transition hover:border-white/30 hover:text-white"
+                    >
+                      {chip}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* Historial fluido + animación central del orbe de puntos pensando */}
+                <div ref={scrollRef} className="r4-scroll relative z-10 flex-1 space-y-3 overflow-y-auto px-5 py-4">
+                  {messages.map((m) => (
+                    <motion.div
+                      key={m.id}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}
+                    >
                       <div
-                        key={`${it.code}-${it.size}`}
-                        className="flex items-center justify-between gap-2 rounded-xl bg-black/45 px-3 py-2 text-xs"
+                        className={`max-w-[88%] whitespace-pre-wrap break-words rounded-2xl px-4 py-2.5 text-[13.5px] leading-relaxed ${
+                          m.role === "user"
+                            ? "rounded-br-sm bg-white font-medium text-neutral-950"
+                            : "rounded-bl-sm border border-white/10 bg-white/[0.06] text-neutral-200"
+                        }`}
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <img src={it.image} alt={it.name} className="h-9 w-8 rounded-lg bg-white object-contain p-0.5" />
-                          <span className="truncate font-semibold text-white">
-                            {it.qty}× {it.name} <span className="text-white/55">({it.code}) · Talla {it.size}</span>
-                          </span>
-                        </div>
+                        {m.text.split("**").map((seg, i) =>
+                          i % 2 === 1 ? (
+                            <strong key={i} className={m.role === "user" ? "font-bold" : "font-bold text-white"}>
+                              {seg}
+                            </strong>
+                          ) : (
+                            <span key={i}>{seg}</span>
+                          ),
+                        )}
+                      </div>
+                      {m.suggestedSize && (
                         <button
                           type="button"
-                          onClick={() => removeItem(it.code, it.size)}
-                          aria-label={`Quitar ${it.name}`}
-                          className="text-white/45 hover:text-red-400"
+                          onClick={() => setRecommendedSize(m.suggestedSize!)}
+                          className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[11.5px] font-semibold text-white transition hover:bg-white hover:text-black"
                         >
-                          <Trash2 className="size-3.5" />
+                          <Check className="size-3" /> Aplicar talla {m.suggestedSize} al formulario →
                         </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <label className="block">
-                    <span className="mb-1.5 block text-xs font-medium text-white/70">Modelo de referencia</span>
-                    <select
-                      value={manualModel}
-                      onChange={(e) => setManualModel(e.target.value)}
-                      className="h-10 w-full rounded-xl border border-white/15 bg-[#121318] px-3 text-sm text-white focus:border-[#c5ff33] focus:outline-none"
-                    >
-                      {CATALOGO_MODELOS.map((m) => (
-                        <option key={m.code} value={`${m.name} (${m.code})`}>
-                          {m.name} ({m.code})
-                        </option>
-                      ))}
-                      <option value="Diseño 100% desde cero">Diseño 100% desde cero</option>
-                    </select>
-                  </label>
-                  <label className="block">
-                    <span className="mb-1.5 block text-xs font-medium text-white/70">Cantidad total estimada</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={2000}
-                      value={manualQty}
-                      onChange={(e) => setManualQty(Math.max(1, Number(e.target.value) || 1))}
-                      className="h-10 w-full rounded-xl border border-white/15 bg-[#121318] px-3 text-sm text-white focus:border-[#c5ff33] focus:outline-none"
-                    />
-                  </label>
-                </div>
-              )}
+                      )}
+                      {m.suggestColorPanel && paletteModels[0] && (
+                        <button
+                          type="button"
+                          onClick={() => setColorPickerCode(paletteModels[0].code)}
+                          className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[11.5px] font-semibold text-white transition hover:bg-white hover:text-black"
+                        >
+                          <Palette className="size-3" /> Abrir selector de tonos permitidos →
+                        </button>
+                      )}
+                    </motion.div>
+                  ))}
 
-              {/* Datos del cliente */}
+                  {/* Animación del mapa/orbe de puntos pensando en monocromático */}
+                  <AnimatePresence>
+                    {thinking && (
+                      <motion.div
+                        initial={{ opacity: 0, scale: 0.9 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.9 }}
+                        className="flex flex-col items-center justify-center py-5 text-center"
+                      >
+                        <CleoDotOrb size={136} thinking paused={!visible} />
+                        <span className="mt-1 text-[11.5px] font-medium tracking-[0.14em] uppercase text-neutral-400">
+                          C.L.E.O. analizando…
+                        </span>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+
+                {/* Barra de entrada anclada abajo tras iniciar conversación (salto hacia abajo automático) */}
+                <div className="relative z-10 border-t border-white/10 bg-[#0b0c0e]/95 p-3.5">
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      sendCleo();
+                    }}
+                    className="rounded-[24px] border border-white/18 bg-[#121317] p-1.5 transition focus-within:border-white/45"
+                  >
+                    <div className="flex items-end gap-2 px-3 py-1">
+                      <textarea
+                        ref={taRef}
+                        rows={1}
+                        value={input}
+                        disabled={thinking}
+                        onChange={(e) => {
+                          setInput(e.target.value);
+                          autoGrow(e.target);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && !e.shiftKey) {
+                            e.preventDefault();
+                            sendCleo();
+                          }
+                        }}
+                        placeholder="Escribe a C.L.E.O. (tu texto baja automáticamente)…"
+                        className="max-h-32 min-h-[24px] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-1 text-[13.5px] leading-snug text-white whitespace-pre-wrap break-words placeholder:text-neutral-500 focus:outline-none disabled:opacity-50"
+                      />
+                      <button
+                        type="submit"
+                        disabled={thinking || !input.trim()}
+                        aria-label="Enviar a C.L.E.O."
+                        className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-black transition hover:bg-neutral-200 disabled:bg-white/15 disabled:text-white/40"
+                      >
+                        <ArrowUp className="size-4" strokeWidth={2.5} />
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* ========================================================================
+              PANEL DERECHO: FORMULARIO AVANZADO SCROLLABLE INTERNAMENTE (PC Y MÓVIL)
+             ======================================================================== */}
+          <form
+            onSubmit={handleGeneratePdf}
+            className="flex flex-col overflow-hidden rounded-[28px] border border-white/14 bg-[#0d0e13]/95 shadow-2xl backdrop-blur-xl lg:col-span-7 lg:h-[700px]"
+          >
+            {/* Cabecera fija del formulario */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4 sm:px-6">
+              <div>
+                <span className="text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#c5ff33]">
+                  Ficha avanzada de pedido y producción
+                </span>
+                <h3 className="mt-0.5 text-lg font-bold tracking-tight text-white sm:text-xl">
+                  Confirma tus prendas, colores y logos
+                </h3>
+              </div>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1.5 text-xs font-semibold text-white/85">
+                <ShoppingBag className="size-3.5 text-[#c5ff33]" />
+                {totalQty > 0
+                  ? `${totalQty.toLocaleString("es-VE")} ud(s) · ${fmtUSD(totalAmount)}`
+                  : `${manualQty} ud(s) · ${fmtUSD(estimatedTotal)}`}
+              </span>
+            </div>
+
+            {/* Área desplazable con cursor o tacto (sin crear más páginas ni achicar letras) */}
+            <div className="r4-scroll flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-6 max-h-[74svh] lg:max-h-none">
+              {/* 1. TIPO DE CLIENTE (Personal o Empresa — UNA SOLA VEZ, SIN DUPLICAR) */}
+              <div>
+                <span className="mb-1.5 block text-xs font-semibold text-white/75">Modalidad de pedido</span>
+                <div className="grid grid-cols-2 gap-2">
+                  {(["Personal", "Empresa"] as const).map((kind) => (
+                    <button
+                      key={kind}
+                      type="button"
+                      onClick={() => setClientKind(kind)}
+                      className={`flex h-10 items-center justify-center rounded-xl border text-xs font-bold transition ${
+                        clientKind === kind
+                          ? "border-[#c5ff33] bg-[#c5ff33]/15 text-[#c5ff33]"
+                          : "border-white/12 bg-white/[0.03] text-white/65 hover:border-white/30"
+                      }`}
+                    >
+                      {kind === "Personal" ? "Pedido Personal" : "Empresa / Institución / Unidad"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 2. DATOS DEL CLIENTE */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1 block text-xs font-medium text-white/70">Nombre completo *</span>
+                  <span className="mb-1 block text-xs font-medium text-white/70">Nombre del cliente *</span>
                   <input
                     required
                     type="text"
@@ -480,17 +572,21 @@ export function CleoOrder() {
                     className="h-10 w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 text-sm text-white placeholder:text-white/30 focus:border-[#c5ff33] focus:outline-none"
                   />
                 </label>
-                <label className="block">
-                  <span className="mb-1 block text-xs font-medium text-white/70">WhatsApp / Teléfono *</span>
-                  <input
-                    required
-                    type="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+58 412-0000000"
-                    className="h-10 w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 text-sm text-white placeholder:text-white/30 focus:border-[#c5ff33] focus:outline-none"
-                  />
-                </label>
+
+                {clientKind === "Empresa" && (
+                  <label className="block">
+                    <span className="mb-1 block text-xs font-medium text-white/70">Nombre de la empresa / unidad *</span>
+                    <input
+                      required
+                      type="text"
+                      value={companyName}
+                      onChange={(e) => setCompanyName(e.target.value)}
+                      placeholder="Ej. SENIAT / Batallón / Corporación"
+                      className="h-10 w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 text-sm text-white placeholder:text-white/30 focus:border-[#c5ff33] focus:outline-none"
+                    />
+                  </label>
+                )}
+
                 <label className="block">
                   <span className="mb-1 block text-xs font-medium text-white/70">Correo electrónico *</span>
                   <input
@@ -502,95 +598,259 @@ export function CleoOrder() {
                     className="h-10 w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 text-sm text-white placeholder:text-white/30 focus:border-[#c5ff33] focus:outline-none"
                   />
                 </label>
+
                 <label className="block">
-                  <span className="mb-1 block text-xs font-medium text-white/70">Empresa, Unidad o Equipo</span>
+                  <span className="mb-1 block text-xs font-medium text-white/70">Número de teléfono / WhatsApp *</span>
                   <input
-                    type="text"
-                    value={organization}
-                    onChange={(e) => setOrganization(e.target.value)}
-                    placeholder="Opcional"
+                    required
+                    type="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="+58 412-0000000"
                     className="h-10 w-full rounded-xl border border-white/15 bg-white/[0.04] px-3.5 text-sm text-white placeholder:text-white/30 focus:border-[#c5ff33] focus:outline-none"
                   />
                 </label>
               </div>
 
-              {/* Tipo de pedido + Acabado */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <span className="mb-1.5 block text-xs font-medium text-white/70">Tipo de pedido</span>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {["Personal (1–5 uds)", "Equipo (6–24)", "Lote (25+)"].map((tp) => (
-                      <button
-                        key={tp}
-                        type="button"
-                        onClick={() => setOrderType(tp)}
-                        className={`rounded-xl border px-2 py-2 text-[11px] font-semibold transition ${
-                          orderType === tp
-                            ? "border-[#c5ff33] bg-[#c5ff33]/15 text-[#c5ff33]"
-                            : "border-white/12 bg-white/[0.03] text-white/65 hover:border-white/30"
-                        }`}
-                      >
-                        {tp.split(" ")[0]}
-                      </button>
+              {/* 3. FACTURACIÓN DE TOTALIZACIÓN DEL CARRITO (AGRUPADA POR MODELO) */}
+              {groupedItems.length > 0 ? (
+                <div className="rounded-2xl border border-[#c5ff33]/30 bg-[#c5ff33]/[0.05] p-3.5">
+                  <div className="mb-2.5 flex items-center justify-between">
+                    <span className="text-xs font-bold text-[#c5ff33]">Facturación sincronizada del carrito</span>
+                    <span className="text-sm font-bold tabular-nums text-white">{fmtUSD(totalAmount)}</span>
+                  </div>
+                  <div className="space-y-2">
+                    {groupedItems.map((group) => (
+                      <div key={group.code} className="rounded-xl border border-white/10 bg-black/50 p-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <img
+                              src={group.image}
+                              alt={group.name}
+                              className={`h-11 w-9 shrink-0 rounded-lg bg-white ${
+                                group.isTexture ? "object-cover" : "object-contain p-0.5"
+                              }`}
+                            />
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-bold text-white">
+                                {group.name} <span className="text-white/45">({group.code})</span>
+                              </p>
+                              <p className="text-[11px] text-white/60">
+                                {group.totalQty.toLocaleString("es-VE")} uds · {fmtUSD(group.subtotal)}
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => removeModel(group.code)}
+                            aria-label={`Eliminar ${group.name}`}
+                            className="grid size-7 place-items-center rounded-full text-white/45 hover:bg-red-500/15 hover:text-red-400"
+                          >
+                            <Trash2 className="size-3.5" />
+                          </button>
+                        </div>
+
+                        {/* Tallas editables del modelo */}
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {group.entries.map((entry) => (
+                            <div
+                              key={entry.size}
+                              className="inline-flex items-center gap-1 rounded-full border border-white/14 bg-white/[0.06] px-2 py-0.5 text-[11px]"
+                            >
+                              <span className="font-bold text-[#c5ff33]">{entry.size}</span>
+                              <button
+                                type="button"
+                                onClick={() => updateQty(group.code, entry.size, -1)}
+                                className="px-0.5 text-white/70 hover:text-white"
+                                aria-label="Restar"
+                              >
+                                <Minus className="size-2.5" />
+                              </button>
+                              <input
+                                type="number"
+                                min={1}
+                                max={MAX_ORDER_QTY}
+                                value={entry.qty}
+                                onChange={(e) => {
+                                  const n = Number.parseInt(e.target.value, 10);
+                                  if (!Number.isNaN(n)) setQty(group.code, entry.size, n);
+                                }}
+                                className="w-10 bg-transparent text-center text-[11px] font-bold text-white focus:outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => updateQty(group.code, entry.size, 1)}
+                                className="px-0.5 text-white/70 hover:text-white"
+                                aria-label="Sumar"
+                              >
+                                <Plus className="size-2.5" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
                     ))}
                   </div>
                 </div>
-                <label className="block">
-                  <span className="mb-1.5 block text-xs font-medium text-white/70">Personalización</span>
-                  <select
-                    value={customization}
-                    onChange={(e) => setCustomization(e.target.value)}
-                    className="h-10 w-full rounded-xl border border-white/15 bg-[#121318] px-3 text-xs text-white focus:border-[#c5ff33] focus:outline-none"
-                  >
-                    <option value="Sublimado 4K + Logo personalizado">Sublimado 4K + Logo personalizado</option>
-                    <option value="Bordado institucional + Sublimado">Bordado institucional + Sublimado</option>
-                    <option value="Prenda limpia sin logos">Prenda limpia sin logos</option>
-                  </select>
-                </label>
-              </div>
-
-              {/* Colores + Textura Exclusiva */}
-              <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <span className="text-xs font-medium text-white/70">Colores principales deseados</span>
-                  {selectedTexture && (
-                    <span className="rounded-full bg-[#c5ff33]/15 px-2.5 py-0.5 text-[10.5px] font-semibold text-[#c5ff33]">
-                      {selectedTexture}
-                    </span>
-                  )}
+              ) : (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="mb-1 block text-xs font-medium text-white/70">Modelo de referencia</span>
+                    <select
+                      value={manualModelCode}
+                      onChange={(e) => setManualModelCode(e.target.value)}
+                      className="h-10 w-full rounded-xl border border-white/15 bg-[#121318] px-3 text-sm text-white focus:border-[#c5ff33] focus:outline-none"
+                    >
+                      {CATALOGO_MODELOS.map((m) => (
+                        <option key={m.code} value={m.code}>
+                          {m.name} ({m.code})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-xs font-medium text-white/70">Cantidad total (1 – 5.000 uds)</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={MAX_ORDER_QTY}
+                      value={manualQty}
+                      onChange={(e) =>
+                        setManualQty(Math.min(MAX_ORDER_QTY, Math.max(1, Number.parseInt(e.target.value, 10) || 1)))
+                      }
+                      className="h-10 w-full rounded-xl border border-white/15 bg-[#121318] px-3 text-sm font-semibold tabular-nums text-white focus:border-[#c5ff33] focus:outline-none"
+                    />
+                  </label>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {COLOR_PRESETS.map((c) => {
-                    const active = selectedColors.includes(c);
+              )}
+
+              {/* 4. PALETA DE COLORES PREESTABLECIDA EN SUBLIMACIÓN + BOTÓN "CAMBIAR COLORES" */}
+              <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-3.5">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[10.5px] font-bold uppercase tracking-[0.18em] text-[#c5ff33]">
+                      Paleta de colores establecida para sublimación
+                    </span>
+                    <p className="text-[11px] text-white/55">
+                      Bloqueada según las prendas de tu pedido. Solo varía si ajustas tonos permitidos o modificas el carrito.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="space-y-2.5">
+                  {paletteModels.map((pm) => {
+                    const cfg = getProductColorConfig(pm.code);
+                    const override = colorOverrides[pm.code];
+                    const activeSwatches = override ? override.swatches : cfg.basePalette;
+                    const pickerOpen = colorPickerCode === pm.code;
+
                     return (
-                      <button
-                        key={c}
-                        type="button"
-                        onClick={() => toggleColor(c)}
-                        className={`rounded-full border px-3 py-1 text-[11.5px] font-medium transition ${
-                          active
-                            ? "border-[#c5ff33] bg-[#c5ff33] font-bold text-black"
-                            : "border-white/15 bg-white/[0.04] text-white/75 hover:border-white/35"
-                        }`}
-                      >
-                        {c}
-                      </button>
+                      <div key={pm.code} className="rounded-xl border border-white/10 bg-black/45 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <span className="text-xs font-bold text-white">{pm.name}</span>
+                            <span className="ml-2 text-[10.5px] text-white/50">
+                              {override ? `Tono elegido: ${override.label}` : `Estándar: ${cfg.colorFamily}`}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setColorPickerCode(pickerOpen ? null : pm.code)}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.06] px-3 py-1 text-[11px] font-semibold text-white transition hover:border-[#c5ff33] hover:text-[#c5ff33]"
+                          >
+                            <Palette className="size-3" />
+                            <span>{pickerOpen ? "Cerrar tonos" : "Cambiar colores"}</span>
+                          </button>
+                        </div>
+
+                        {/* Swatches fijos de solo lectura */}
+                        <div className="mt-2.5 flex flex-wrap gap-2">
+                          {activeSwatches.map((sw) => (
+                            <div
+                              key={`${pm.code}-${sw.name}`}
+                              className="flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-2.5 py-1"
+                            >
+                              <span
+                                className="size-3.5 rounded-full border border-white/25 shadow-xs"
+                                style={{ backgroundColor: sw.hex }}
+                              />
+                              <span className="text-[11px] font-medium text-white/90">{sw.name}</span>
+                              <span className="text-[9.5px] text-white/40">{sw.code}</span>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Pestaña desplegable de tonos permitidos dentro de la misma familia cromática */}
+                        <AnimatePresence>
+                          {pickerOpen && (
+                            <motion.div
+                              initial={{ height: 0, opacity: 0 }}
+                              animate={{ height: "auto", opacity: 1 }}
+                              exit={{ height: 0, opacity: 0 }}
+                              className="overflow-hidden"
+                            >
+                              <div className="mt-3 space-y-1.5 border-t border-white/10 pt-3">
+                                <p className="text-[11px] font-medium text-white/65">
+                                  Selecciona un tono permitido para tu facturación única (no modifica la base interna):
+                                </p>
+                                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                                  {cfg.allowedTones.map((variant) => {
+                                    const isSelected = override
+                                      ? override.toneId === variant.id
+                                      : variant.id === "original";
+                                    return (
+                                      <button
+                                        key={variant.id}
+                                        type="button"
+                                        onClick={() => {
+                                          if (variant.id === "original") {
+                                            setModelColorOverride(pm.code, null);
+                                          } else {
+                                            setModelColorOverride(pm.code, {
+                                              toneId: variant.id,
+                                              label: variant.label,
+                                              swatches: variant.swatches,
+                                            });
+                                          }
+                                        }}
+                                        className={`flex flex-col gap-1.5 rounded-xl border p-2.5 text-left transition ${
+                                          isSelected
+                                            ? "border-[#c5ff33] bg-[#c5ff33]/12"
+                                            : "border-white/12 bg-white/[0.03] hover:border-white/30"
+                                        }`}
+                                      >
+                                        <div className="flex items-center justify-between gap-2">
+                                          <span className="text-[11.5px] font-bold text-white">{variant.label}</span>
+                                          {isSelected && <Check className="size-3.5 shrink-0 text-[#c5ff33]" />}
+                                        </div>
+                                        <div className="flex items-center gap-1.5">
+                                          {variant.swatches.map((sw) => (
+                                            <span
+                                              key={sw.name}
+                                              title={`${sw.name} (${sw.code})`}
+                                              className="h-3.5 flex-1 rounded-full border border-white/20"
+                                              style={{ backgroundColor: sw.hex }}
+                                            />
+                                          ))}
+                                        </div>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
+                      </div>
                     );
                   })}
-                  <input
-                    type="text"
-                    value={customColor}
-                    onChange={(e) => setCustomColor(e.target.value)}
-                    placeholder="Otro color…"
-                    className="h-7 w-32 rounded-full border border-white/15 bg-transparent px-3 text-[11.5px] text-white placeholder:text-white/35 focus:border-[#c5ff33] focus:outline-none"
-                  />
                 </div>
               </div>
 
-              {/* Tallas (Adultos + Niños) */}
+              {/* 5. CONFIRMACIÓN DE TALLAS (ADULTOS + NIÑOS) */}
               <div>
-                <span className="mb-1.5 block text-xs font-medium text-white/70">
-                  Tallas requeridas {items.length > 0 ? "(ya incluidas desde tu carrito + extras opcionales)" : "(Adultos y Niños)"}
+                <span className="mb-1.5 block text-xs font-medium text-white/75">
+                  Confirmación de tallas {groupedItems.length > 0 ? "(ya traídas del carrito + extras opcionales)" : "(Adultos y Niños)"}
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {ADULT_SIZES.map((s) => {
@@ -610,7 +870,7 @@ export function CleoOrder() {
                       </button>
                     );
                   })}
-                  <span className="mx-1 self-center text-[10px] uppercase tracking-wider text-white/35">Niños:</span>
+                  <span className="mx-1 self-center text-[10px] uppercase tracking-wider text-white/40">Niños:</span>
                   {KID_SIZES.map((s) => {
                     const tag = `Niño ${s}`;
                     const active = selectedSizes.includes(tag);
@@ -632,73 +892,57 @@ export function CleoOrder() {
                 </div>
               </div>
 
-              {/* Notas adicionales */}
+              {/* 6. PERSONALIZADOR INTERACTIVO DE 5 ZONAS + MAQUETA EN VIVO */}
+              <JacketCustomizer value={customization} onChange={setCustomization} />
+
+              {/* 7. COMENTARIOS ADICIONALES (SIEMPRE DISPONIBLE) */}
               <label className="block">
-                <span className="mb-1 block text-xs font-medium text-white/70">Indicaciones de logos, espalda o entrega</span>
+                <span className="mb-1 block text-xs font-medium text-white/75">
+                  Comentarios adicionales de entrega o confección
+                </span>
                 <textarea
                   rows={2}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Ej. Logo en pecho izquierdo, nombre en espalda, entrega en Caracas…"
-                  className="w-full resize-y rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2 text-sm text-white placeholder:text-white/30 focus:border-[#c5ff33] focus:outline-none"
+                  placeholder="Ej. Fecha deseada, ciudad de envío, observaciones de nombres individuales o bordado…"
+                  className="w-full resize-y rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white placeholder:text-white/30 focus:border-[#c5ff33] focus:outline-none"
                 />
               </label>
 
-              {formErr && <p className="text-xs font-medium text-red-400">{formErr}</p>}
-
-              <AnimatePresence>
-                {pdfSuccess && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0 }}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#c5ff33]/40 bg-[#c5ff33]/10 px-4 py-2.5 text-xs text-white"
-                  >
-                    <span>
-                      ✓ Ficha <strong className="text-[#c5ff33]">{pdfSuccess}</strong> descargada en PDF.
-                    </span>
-                    <a
-                      href={waLink(buildOrderMessage(pdfSuccess))}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="font-bold text-[#c5ff33] underline"
-                    >
-                      Enviar ahora por WhatsApp →
-                    </a>
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              {formErr && <p className="text-xs font-semibold text-red-400">{formErr}</p>}
             </div>
 
-            {/* Botón StarButton con blur y verde fluorescente para Obtener PDF + enlace WhatsApp */}
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5">
+            {/* Pie fijo del formulario con StarButton verde fluorescente + blur para generar/leer/firmar PDF */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-[#0a0b0f]/95 px-5 py-4 sm:px-6">
+              <div>
+                <span className="block text-[10.5px] uppercase tracking-[0.14em] text-white/45">Total estimado</span>
+                <span className="text-xl font-bold tabular-nums text-white">{fmtUSD(estimatedTotal)}</span>
+              </div>
               <StarButton
                 type="submit"
                 glowAura
                 lightColor="#c5ff33"
-                lightWidth={130}
-                duration={2.4}
-                className="h-12 flex-1 px-6 text-sm font-bold sm:flex-none"
+                lightWidth={140}
+                duration={2.2}
+                className="h-12 px-6 text-sm font-bold"
               >
                 <FileDown className="size-4 text-[#c5ff33]" />
                 <span>Obtener Ficha PDF</span>
               </StarButton>
-
-              <button
-                type="button"
-                onClick={() => {
-                  const folio = pdfSuccess || `R4-${String(Date.now()).slice(-6)}`;
-                  window.open(waLink(buildOrderMessage(folio)), "_blank", "noopener");
-                }}
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-white/18 bg-white/[0.05] px-5 text-xs font-semibold text-white/90 backdrop-blur transition hover:border-[#c5ff33]/65 hover:text-[#c5ff33]"
-              >
-                <MessageCircle className="size-4" />
-                <span>Enviar por WhatsApp</span>
-              </button>
             </div>
           </form>
         </div>
       </div>
+
+      {/* Modal multipaso: ThinkingOrb pantalla completa → Lectura PDF → Firma obligatoria → Descarga */}
+      <PdfSignatureWorkflow
+        stage={pdfStage}
+        data={pdfData}
+        whatsappHref={pdfData ? waLink(buildOrderMessage(pdfData.folio)) : waLink("Hola RangoT4")}
+        onStageChange={setPdfStage}
+        onSigned={handleSigned}
+        onClose={() => setPdfStage("closed")}
+      />
     </section>
   );
 }

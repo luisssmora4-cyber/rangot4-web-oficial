@@ -17,15 +17,16 @@ const NEON: [string, string] = ["#c5ff33", "#39ff14"];
 export function ClientsSphere() {
   const [ref, seen] = useInView<HTMLElement>(0.18);
   const visible = useVisible(ref);
-  const [size, setSize] = useState(460);
+  const [size, setSize] = useState(640);
 
   useEffect(() => {
     const sync = () => {
       const w = window.innerWidth;
-      if (w < 420) setSize(330);
-      else if (w < 640) setSize(370);
-      else if (w < 1024) setSize(450);
-      else setSize(530);
+      if (w < 430) setSize(Math.min(360, w - 20));
+      else if (w < 640) setSize(420);
+      else if (w < 1024) setSize(520);
+      else if (w < 1340) setSize(590);
+      else setSize(660);
     };
     sync();
     window.addEventListener("resize", sync);
@@ -50,9 +51,9 @@ export function ClientsSphere() {
       id="clientes"
       data-tone="light"
       aria-label="Clientes RangoT4"
-      className="relative z-10 flex min-h-[100svh] w-full items-center overflow-hidden bg-[#ececec] px-4 py-24 text-neutral-900 sm:px-8"
+      className="relative z-10 flex min-h-[100svh] w-full items-center overflow-hidden bg-[#ececec] px-3 py-20 text-neutral-900 sm:px-8 sm:py-24"
     >
-      <div className="mx-auto grid w-full max-w-[1440px] grid-cols-1 items-center gap-8 lg:grid-cols-[1fr_auto_1fr]">
+      <div className="mx-auto grid w-full max-w-[1520px] grid-cols-1 items-center gap-6 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-4">
         {/* Columna izquierda: título escrito + agranda al hover + CTA */}
         <div className="flex flex-col items-center text-center lg:items-start lg:text-left">
           <div className="origin-center cursor-default transition-transform duration-300 ease-out hover:scale-[1.07] lg:origin-left">
@@ -81,14 +82,14 @@ export function ClientsSphere() {
           </div>
         </div>
 
-        {/* Centro: Esfera 3D interactiva con logos a color */}
+        {/* Centro: Esfera 3D interactiva protagonista con logos a todo color */}
         <div className="flex flex-col items-center justify-center">
           <SphereImageGrid
             images={images}
             variant="logo"
             containerSize={size}
-            sphereRadius={Math.round(size * 0.42)}
-            baseImageScale={0.21}
+            sphereRadius={Math.round(size * 0.435)}
+            baseImageScale={0.215}
             hoverScale={1.25}
             autoRotate
             autoRotateSpeed={0.28}

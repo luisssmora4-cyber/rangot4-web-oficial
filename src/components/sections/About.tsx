@@ -1,17 +1,26 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { MetalButton } from "@/components/ui/metal-button";
-import { Typed, mdSegs } from "@/components/site/Typed";
+import { DiaTextReveal } from "@/components/ui/dia-text-reveal";
 import { ClientsMarquee } from "@/components/site/ClientsMarquee";
 import { useInView } from "@/hooks/useInView";
 
-const TEXTO =
-  "Somos **RangoT4**, una empresa de confección textil personalizada e impresión de **alta calidad, 100% hecha en Venezuela,** comprometida con crear prendas y diseños a la medida para el **sector militar,** **el deporte militar, instituciones gubernamentales,** **el ámbito corporativo y mucho más.**";
+const DIA_SEGMENTS: { text: string; bold?: boolean }[] = [
+  { text: "Somos " },
+  { text: "RangoT4", bold: true },
+  { text: ", una empresa de confección textil personalizada e impresión de " },
+  { text: "alta calidad, 100% hecha en Venezuela,", bold: true },
+  { text: " comprometida con crear prendas y diseños a la medida para el " },
+  { text: "sector militar, el deporte militar, instituciones gubernamentales, ", bold: true },
+  { text: "el ámbito corporativo y mucho más.", bold: true },
+];
 
-/** 3 · Quiénes somos: escritura rápida con entrada suave (blur + opacidad para no golpear la vista),
- *  botón metálico interactivo y logos de clientes en blanco y negro. */
+const DIA_COLORS = ["#c679c4", "#fa3d1d", "#ffb005", "#60a5fa", "#0358f7"];
+
+/** 3 · Quiénes somos: animación Dia Text rápida y fluida, botón metálico negro con aro líquido cromático
+ *  y logos de clientes en blanco y negro. */
 export function About() {
-  const [ref, seen] = useInView<HTMLElement>(0.25);
+  const [ref, seen] = useInView<HTMLElement>(0.22);
   const [done, setDone] = useState(false);
   const [onScreen, setOnScreen] = useState(false);
 
@@ -22,6 +31,12 @@ export function About() {
     io.observe(el);
     return () => io.disconnect();
   }, [ref]);
+
+  useEffect(() => {
+    if (!seen) return;
+    const id = window.setTimeout(() => setDone(true), 820);
+    return () => window.clearTimeout(id);
+  }, [seen]);
 
   return (
     <section
@@ -42,36 +57,41 @@ export function About() {
         style={{ background: "radial-gradient(ellipse 75% 55% at 50% 44%, rgba(255,255,255,0.55), transparent 72%)" }}
       />
 
-      <div className="relative mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-6 pb-10 pt-32 text-center">
-        <motion.div
-          initial={{ opacity: 0.12, filter: "blur(12px)", y: 14 }}
+      <div className="relative mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-6 pb-10 pt-28 text-center sm:pt-32">
+        <motion.h2
+          initial={{ opacity: 0.15, filter: "blur(8px)", y: 10 }}
           animate={seen ? { opacity: 1, filter: "blur(0px)", y: 0 } : {}}
-          transition={{ duration: 0.9, ease: [0.22, 1, 0.36, 1] }}
-          className="px-2 py-4 sm:px-4"
+          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+          className="px-2 py-4 text-balance text-[clamp(1.4rem,3.5vw,3.05rem)] leading-[1.15] tracking-[-0.028em] sm:px-4"
         >
-          <Typed
-            segments={mdSegs(TEXTO)}
-            start={seen}
-            speed={7}
-            as="h2"
-            boldClass="font-bold text-neutral-900/95"
-            lightClass="font-normal text-neutral-700/85"
-            className="text-balance text-[clamp(1.45rem,3.6vw,3.1rem)] leading-[1.14] tracking-[-0.028em]"
-            onDone={() => setDone(true)}
-          />
-        </motion.div>
+          {DIA_SEGMENTS.map((seg, i) => (
+            <DiaTextReveal
+              key={i}
+              text={seg.text}
+              colors={DIA_COLORS}
+              textColor={seg.bold ? "#0d0d10" : "#52525b"}
+              duration={0.52}
+              delay={i * 0.055}
+              start={seen}
+              className={seg.bold ? "font-bold" : "font-normal"}
+              onComplete={i === DIA_SEGMENTS.length - 1 ? () => setDone(true) : undefined}
+            />
+          ))}
+        </motion.h2>
 
         <motion.div
           initial={{ opacity: 0, y: 12 }}
           animate={done ? { opacity: 1, y: 0 } : {}}
-          transition={{ duration: 0.45 }}
-          className="mt-10"
+          transition={{ duration: 0.4 }}
+          className="mt-9"
           style={{ pointerEvents: done ? "auto" : "none" }}
         >
           <MetalButton
-            theme="light"
+            theme="dark"
             size="lg"
             paused={!onScreen}
+            wrapperClassName="rounded-full bg-[#0a0a0c] shadow-[0_14px_34px_rgba(0,0,0,0.26)]"
+            className="bg-[#0a0a0c] text-white hover:bg-[#141418] hover:opacity-100"
             onClick={() => document.getElementById("nuevo")?.scrollIntoView({ behavior: "smooth" })}
           >
             Al frente, ¡vamos a darle!
@@ -82,7 +102,7 @@ export function About() {
       <motion.div
         initial={{ opacity: 0 }}
         animate={seen ? { opacity: 1 } : {}}
-        transition={{ duration: 0.85, delay: 0.2 }}
+        transition={{ duration: 0.75, delay: 0.15 }}
         className="relative mx-auto mb-7 w-full max-w-6xl px-4 sm:px-6"
       >
         <p className="mb-3 text-center text-[11px] font-medium uppercase tracking-[0.3em] text-neutral-500">
@@ -93,3 +113,4 @@ export function About() {
     </section>
   );
 }
+

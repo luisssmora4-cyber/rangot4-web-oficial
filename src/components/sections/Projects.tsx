@@ -11,10 +11,10 @@ import { useInView } from "@/hooks/useInView";
 const ORDEN = [1, 5, 2, 7, 10, 3, 12, 9, 8, 14, 4, 13, 6, 11];
 const NEON: [string, string] = ["#c5ff33", "#39ff14"];
 
-/** 4 · Proyectos nuevos: carrusel Liquid Glass con prioridad total a fotografías grandes y nítidas,
- *  título y subtítulo con efecto escritura, y barra inferior con IA in-situ + CTA Comprar ahora. */
+/** 4 · Proyectos nuevos: carrusel Liquid Glass a pantalla completa (100% full-bleed sin cortes),
+ *  fotografías protagonistas de gran formato y cabecera + barra IA/CTA flotando limpiamente encima. */
 export function Projects() {
-  const [ref, seen] = useInView<HTMLElement>(0.18);
+  const [ref, seen] = useInView<HTMLElement>(0.15);
   const [live, setLive] = useState(0);
 
   const modelos = useMemo(() => ORDEN.map((n) => MODELOS.find((m) => m.n === n)!), []);
@@ -35,59 +35,66 @@ export function Projects() {
       id="nuevo"
       data-tone="dark"
       aria-label="Proyectos nuevos"
-      className="relative z-10 flex min-h-[100svh] w-full flex-col justify-between overflow-hidden bg-black px-4 pb-6 pt-20 sm:px-8"
+      className="relative z-10 h-[100svh] min-h-[700px] w-full overflow-hidden bg-black"
     >
-      {/* Resplandor ambiental sincronizado al color dominante del modelo activo */}
+      {/* Efecto Liquid Glass ocupando el 100% de la pantalla sin cortes ni cajas */}
+      <div className="absolute inset-0 z-0">
+        <LiquidGlassCarousel
+          items={items}
+          panelHeight={660}
+          gap={26}
+          background="#000000"
+          entry={false}
+          onActiveChange={setLive}
+          className="h-full w-full"
+        />
+      </div>
+
+      {/* Velos superior e inferior sutiles (pointer-events-none) para lectura perfecta de textos y botones */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-[70%] transition-[background] duration-700"
-        style={{ background: `radial-gradient(ellipse 72% 58% at 50% 95%, ${cur.glow}2e, transparent 72%)` }}
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 h-44 bg-gradient-to-b from-black/82 via-black/38 to-transparent"
+      />
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-52 transition-[background] duration-700"
+        style={{
+          background: `linear-gradient(to top, rgba(0,0,0,0.88) 0%, ${cur.glow}22 48%, transparent 100%)`,
+        }}
       />
 
-      <div className="relative mx-auto flex w-full max-w-[1520px] flex-1 flex-col justify-between gap-3">
-        <header className="grid items-start gap-3 md:grid-cols-[1fr_auto_1fr] md:gap-8">
+      {/* Textos superiores + barra interactiva inferior flotando por encima del efecto */}
+      <div className="pointer-events-none relative z-20 mx-auto flex h-full w-full max-w-[1520px] flex-col justify-between px-4 pb-5 pt-20 sm:px-8 sm:pb-6 sm:pt-24">
+        <header className="grid items-start gap-2 md:grid-cols-[1fr_auto_1fr] md:gap-8">
           <Typed
             as="h2"
             start={seen}
-            speed={16}
+            speed={15}
             segments={mdSegs("**Lo nuevo** que ya está **en terreno.**")}
-            boldClass="font-bold text-white"
-            lightClass="font-normal text-white/80"
-            className="text-[clamp(1.65rem,2.7vw,2.45rem)] leading-tight tracking-[-0.03em] md:col-start-1"
+            boldClass="font-bold text-white drop-shadow-[0_2px_14px_rgba(0,0,0,0.75)]"
+            lightClass="font-normal text-white/85 drop-shadow-[0_2px_14px_rgba(0,0,0,0.75)]"
+            className="text-[clamp(1.5rem,2.6vw,2.45rem)] leading-tight tracking-[-0.03em] md:col-start-1"
           />
           <div className="hidden md:block" />
           <Typed
             as="p"
             start={seen}
-            speed={10}
+            speed={9}
             segments={[
               {
                 text: "Cada entrega nace desde cero: tela, patronaje e impresión de alta precisión hechos en Venezuela para rendir de verdad.",
               },
             ]}
-            className="max-w-sm text-[13px] leading-snug text-white/65 md:ml-auto md:text-right"
+            className="max-w-sm text-[12.5px] leading-snug text-white/75 drop-shadow-[0_1px_10px_rgba(0,0,0,0.85)] sm:text-[13px] md:ml-auto md:text-right"
           />
         </header>
 
-        {/* Carrusel Liquid Glass con fotos protagonistas a gran tamaño */}
-        <div className="relative h-[min(62svh,540px)] min-h-[390px] w-full overflow-hidden rounded-3xl">
-          <LiquidGlassCarousel
-            items={items}
-            panelHeight={500}
-            gap={22}
-            background="#000000"
-            entry={false}
-            onActiveChange={setLive}
-            className="h-full w-full"
-          />
-        </div>
-
-        {/* Barra inferior: IA personalizada + CTA Comprar ahora (estilo PDF pág. 4) */}
-        <div className="relative z-30 flex flex-col items-center justify-center gap-3 pt-1 sm:flex-row">
+        {/* Barra inferior: IA personalizada + CTA Comprar ahora */}
+        <div className="pointer-events-auto relative z-30 flex flex-col items-center justify-center gap-2.5 sm:flex-row sm:gap-3">
           <AskAssistant model={{ name: cur.name, code: cur.code }} />
           <GlowButton
             colors={NEON}
-            className="shrink-0 text-[15px] font-semibold"
+            className="shrink-0 text-[14.5px] font-semibold"
             onClick={() =>
               window.open(waLink(`Hola RangoT4, quiero comprar el modelo ${cur.name} (${cur.code}).`), "_blank", "noopener")
             }
@@ -99,3 +106,4 @@ export function Projects() {
     </section>
   );
 }
+

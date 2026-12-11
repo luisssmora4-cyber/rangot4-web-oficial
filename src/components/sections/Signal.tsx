@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Download, RotateCcw, Share2, X } from "lucide-react";
+import { Download, Palette, RotateCcw, Share2, X } from "lucide-react";
 import { ShaderBackground } from "@/components/ui/hero-background";
 import { ThinkingOrb } from "@/components/ui/thinking-orbs";
 import { GlowButton } from "@/components/ui/glow-button";
@@ -53,7 +53,8 @@ export function Signal() {
   });
   const [phrase, setPhrase] = useState(initial.phrase);
   const [first, setFirst] = useState(initial.isRef);
-  const [recap, setRecap] = useState<{ url: string; blob: Blob } | null>(null);
+  const [recap, setRecap] = useState<{ url: string; blob: Blob; style: number } | null>(null);
+  const [styleIndex, setStyleIndex] = useState(0);
   const [busy, setBusy] = useState(false);
 
   const run = useCallback(() => {
@@ -71,15 +72,19 @@ export function Signal() {
     run();
   };
 
-  const makeRecap = async () => {
+  const makeRecap = async (nextStyle = styleIndex) => {
     setBusy(true);
     try {
-      const blob = await renderRecap(phrase, first ? mdSegs(REF_MD) : undefined);
-      setRecap({ blob, url: URL.createObjectURL(blob) });
+      const blob = await renderRecap(phrase, first ? mdSegs(REF_MD) : undefined, nextStyle);
+      if (recap) URL.revokeObjectURL(recap.url);
+      setStyleIndex(nextStyle);
+      setRecap({ blob, url: URL.createObjectURL(blob), style: nextStyle });
     } finally {
       setBusy(false);
     }
   };
+
+  const nextRecapStyle = () => void makeRecap((styleIndex + 1) % 9);
 
   const closeRecap = () => {
     if (recap) URL.revokeObjectURL(recap.url);
@@ -170,7 +175,7 @@ export function Signal() {
                 transition={{ duration: 0.4 }}
                 className="flex items-center gap-2.5"
               >
-                <GlowButton colors={NEON} onClick={makeRecap} disabled={busy} className="text-[15px] font-medium">
+                <GlowButton colors={NEON} onClick={() => void makeRecap()} disabled={busy} className="text-[15px] font-medium">
                   {busy ? "Creando…" : "Obtén tu recap"}
                 </GlowButton>
                 <button
@@ -210,6 +215,14 @@ export function Signal() {
             >
               <img src={recap.url} alt="Recap vertical con tu frase" className="max-h-[72svh] w-auto rounded-2xl border border-white/10 shadow-2xl" />
               <div className="flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={nextRecapStyle}
+                  disabled={busy}
+                  className="inline-flex h-11 items-center gap-2 rounded-full border border-[#c5ff33]/55 px-5 text-[14px] font-semibold text-[#c5ff33] transition hover:bg-[#c5ff33]/10 disabled:opacity-50"
+                >
+                  <Palette className="size-4" /> {busy ? "Creando…" : `Otro diseño · ${recap.style + 1}/9`}
+                </button>
                 <a
                   href={recap.url}
                   download="rangot4-senal.png"

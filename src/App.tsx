@@ -11,6 +11,8 @@ import { Textures } from "@/components/sections/Textures";
 import { CleoOrder } from "@/components/sections/CleoOrder";
 import { ClientsSphere } from "@/components/sections/ClientsSphere";
 import { Footer } from "@/components/sections/Footer";
+import { CleoFloating } from "@/components/site/CleoFloating";
+import { ClubPopup } from "@/components/site/ClubPopup";
 
 export default function App() {
   useEffect(() => {
@@ -33,6 +35,8 @@ export default function App() {
         <ClientsSphere />
       </main>
       <Footer />
+      <CleoFloating />
+      <ClubPopup />
     </CartProvider>
   );
 }

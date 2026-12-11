@@ -244,6 +244,7 @@ function makeCV(
   colorFamily: string,
   pal: { base: ColorSwatch[]; tones: ToneVariant[] },
   rating = 4.9,
+  imageExt: "webp" | "jpg" = "webp",
 ): CatalogProduct {
   return {
     id: code.toLowerCase(),
@@ -252,10 +253,10 @@ function makeCV(
     category,
     subType: "cortaviento",
     description,
-    price: 55.99,
+    price: 69.99,
     rating,
     sizes: [...ADULT_SIZES],
-    frontImage: asset(`images/catalogo/cv/${code}.webp`),
+    frontImage: asset(`images/catalogo/cv/${code}.${imageExt}`),
     backImage: null,
     zoomImage: null,
     colorFamily,
@@ -264,8 +265,7 @@ function makeCV(
   };
 }
 
-/** 25 Chaquetas Cortaviento reales ordenadas por color:
- *  Oscuros (001–008) → Azules (009–013) → Verdes (014–018) → Claros/Arena (019–020) → Rojos/Fuertes (021–025) */
+/** 40 chaquetas cortaviento reales, organizadas por familias de color. */
 export const CATALOGO_MODELOS: CatalogProduct[] = [
   // === 1. OSCUROS ===
   makeCV("R4-CV-001", "Ónix Sigilo", "Oscuros", "Cortaviento micro-ripstop negro mate con trama geométrica tono sobre tono.", "Negro & Grafito", PALETTE_DARK, 5.0),
@@ -299,6 +299,23 @@ export const CATALOGO_MODELOS: CatalogProduct[] = [
   makeCV("R4-CV-023", "Vinotinto Táctico", "Fuertes", "Camuflado angular en vinotinto institucional y rojo profundo mate.", "Vinotinto", PALETTE_RED, 5.0),
   makeCV("R4-CV-024", "Pulso Circuito", "Fuertes", "Diseño asimétrico negro y rojo vivo con gráfica cibernética de precisión.", "Rojo & Negro", PALETTE_RED, 4.9),
   makeCV("R4-CV-025", "Fuego Vector", "Fuertes", "Rojo vibrante integral con cortes geométricos oscuros de alto impacto visual.", "Rojo Intenso", PALETTE_RED, 5.0),
+
+  // === 6. NUEVOS DISEÑOS DEL CATÁLOGO REAL (026–040) ===
+  makeCV("R4-CV-026", "Tricolor Horizonte", "Fuertes", "Azul eléctrico con degradado tricolor y estrellas blancas inspirado en Venezuela.", "Azul & Tricolor", PALETTE_BLUE, 5.0, "jpg"),
+  makeCV("R4-CV-027", "Fuego Volcánico", "Fuertes", "Base negra con textura de brasas y destellos rojo volcánico.", "Negro & Carmesí", PALETTE_RED, 4.9, "jpg"),
+  makeCV("R4-CV-028", "Plata Vector", "Oscuros", "Negro grafito con paneles diagonales plata y brillo metálico discreto.", "Carbón & Plata", PALETTE_DARK, 4.9, "jpg"),
+  makeCV("R4-CV-029", "Arena Táctica", "Claros", "Camuflaje digital en arena, oliva y tierra para entornos secos.", "Arena Desierto", PALETTE_LIGHT, 4.9, "jpg"),
+  makeCV("R4-CV-030", "Ébano Camuflaje", "Oscuros", "Camuflaje orgánico en carbón, negro y marrón tierra.", "Negro & Grafito", PALETTE_DARK, 4.8, "jpg"),
+  makeCV("R4-CV-031", "Selva Topográfica", "Verdes", "Relieve topográfico tono sobre tono en verde profundo.", "Verde Selva", PALETTE_GREEN, 4.9, "jpg"),
+  makeCV("R4-CV-032", "Cobalto Eléctrico", "Azules", "Azul noche con destellos cian y textura dinámica de alto contraste.", "Azul & Celeste", PALETTE_BLUE, 5.0, "jpg"),
+  makeCV("R4-CV-033", "Pulso Azul", "Azules", "Azul marino con líneas diagonales eléctricas en azul real.", "Azul Naval", PALETTE_BLUE, 4.9, "jpg"),
+  makeCV("R4-CV-034", "Oro Táctico", "Fuertes", "Negro mate con detalles dorados y motas luminosas.", "Negro & Oro", PALETTE_DARK, 4.9, "jpg"),
+  makeCV("R4-CV-035", "Borgoña Tricolor", "Fuertes", "Borgoña oscuro con panel tricolor venezolano en la manga.", "Vinotinto & Tricolor", PALETTE_RED, 5.0, "jpg"),
+  makeCV("R4-CV-036", "Azul Relieve", "Azules", "Azul profundo con patrón geométrico texturizado tono sobre tono.", "Azul Naval", PALETTE_BLUE, 4.9, "jpg"),
+  makeCV("R4-CV-037", "Cobalto Nocturno", "Azules", "Azul rey intenso con paneles geométricos y acabado deportivo.", "Azul Soberano", PALETTE_BLUE, 4.9, "jpg"),
+  makeCV("R4-CV-038", "Selva Digital", "Verdes", "Camuflaje selvático en verdes oscuros y oliva.", "Verde Selva", PALETTE_GREEN, 4.9, "jpg"),
+  makeCV("R4-CV-039", "Rubí Digital", "Fuertes", "Camuflaje digital rojo y negro con textura microperforada.", "Negro & Rubí", PALETTE_RED, 5.0, "jpg"),
+  makeCV("R4-CV-040", "Azul Patrulla", "Azules", "Camuflaje azul con trama táctica y capucha técnica.", "Azul Naval", PALETTE_BLUE, 4.9, "jpg"),
 ];
 
 /** Chaquetas Cuello Mao y Cuello Presentación (listas con estructura idéntica para añadir fotos luego) */
@@ -310,7 +327,7 @@ export const CHAQUETAS_OTRAS: CatalogProduct[] = [
     category: "Cuello Mao",
     subType: "cuello-mao",
     description: "Chaqueta sin capucha con cuello mao estructurado, sublimación integral 4K y bolsillos ocultos.",
-    price: 55.99,
+    price: 69.99,
     rating: 4.9,
     sizes: [...ADULT_SIZES],
     frontImage: null,
@@ -327,7 +344,7 @@ export const CHAQUETAS_OTRAS: CatalogProduct[] = [
     category: "Cuello Mao",
     subType: "cuello-mao",
     description: "Corte ejecutivo y deportivo en tela micro-ripstop ideal para delegaciones y unidades.",
-    price: 55.99,
+    price: 69.99,
     rating: 4.9,
     sizes: [...ADULT_SIZES],
     frontImage: null,
@@ -344,7 +361,7 @@ export const CHAQUETAS_OTRAS: CatalogProduct[] = [
     category: "Cuello Mao",
     subType: "cuello-mao",
     description: "Cierre completo reforzado con cuello alto limpio para lucir insignias y bordados.",
-    price: 55.99,
+    price: 69.99,
     rating: 5.0,
     sizes: [...ADULT_SIZES],
     frontImage: null,
@@ -361,7 +378,7 @@ export const CHAQUETAS_OTRAS: CatalogProduct[] = [
     category: "Cuello Mao",
     subType: "cuello-mao",
     description: "Acabado sobrio en tonos vinotinto y carbón listo para personalización integral.",
-    price: 55.99,
+    price: 69.99,
     rating: 4.9,
     sizes: [...ADULT_SIZES],
     frontImage: null,
@@ -378,7 +395,7 @@ export const CHAQUETAS_OTRAS: CatalogProduct[] = [
     category: "Cuello Presentación",
     subType: "cuello-presentacion",
     description: "Chaqueta de presentación con cuello doblado clásico para actos, viajes y representación.",
-    price: 55.99,
+    price: 69.99,
     rating: 5.0,
     sizes: [...ADULT_SIZES],
     frontImage: null,
@@ -395,7 +412,7 @@ export const CHAQUETAS_OTRAS: CatalogProduct[] = [
     category: "Cuello Presentación",
     subType: "cuello-presentacion",
     description: "Silueta limpia en azul marino de alta presencia con tejido transpirable premium.",
-    price: 55.99,
+    price: 69.99,
     rating: 4.9,
     sizes: [...ADULT_SIZES],
     frontImage: null,
@@ -412,7 +429,7 @@ export const CHAQUETAS_OTRAS: CatalogProduct[] = [
     category: "Cuello Presentación",
     subType: "cuello-presentacion",
     description: "Diseñada para delegaciones deportivas militares con ajuste ligero y secado rápido.",
-    price: 55.99,
+    price: 69.99,
     rating: 5.0,
     sizes: [...ADULT_SIZES],
     frontImage: null,
@@ -429,7 +446,7 @@ export const CHAQUETAS_OTRAS: CatalogProduct[] = [
     category: "Cuello Presentación",
     subType: "cuello-presentacion",
     description: "Estética impecable para empresas e instituciones con personalización en 5 zonas.",
-    price: 55.99,
+    price: 69.99,
     rating: 4.9,
     sizes: [...ADULT_SIZES],
     frontImage: null,
@@ -441,7 +458,7 @@ export const CHAQUETAS_OTRAS: CatalogProduct[] = [
   },
 ];
 
-/** Calzado Deportivo A1WIN ($45,99) con las 4 variantes de color dentro de la misma cápsula */
+/** Calzado Deportivo A1WIN (oferta $55,00) con tres variantes oscuras/azules */
 export interface SneakerVariant {
   id: string;
   code: string;
@@ -458,7 +475,8 @@ export const CALZADO_A1WIN = {
   id: "a1win-pro",
   name: "Calzado A1WIN Pro",
   description: "Tejido knit ultraligero transpirable, suela ergonómica antideslizante y confort diario o deportivo.",
-  price: 45.99,
+  price: 55,
+  regularPrice: 69.99,
   rating: 4.9,
   sizes: [...SHOE_SIZES],
   variants: [
@@ -488,20 +506,6 @@ export const CALZADO_A1WIN = {
       swatches: [
         { name: "Knit Negro", hex: "#141518", code: "A1W-BK" },
         { name: "Suela Blanca", hex: "#f8fafc", code: "SOLE-WH" },
-      ],
-    },
-    {
-      id: "blanco-negra",
-      code: "R4-A1W-BN",
-      label: "Blanco · Suela Negra",
-      shortLabel: "Blanco / Negra",
-      upperHex: "#f1f5f9",
-      soleHex: "#141518",
-      tintHex: "#94a3b8",
-      image: asset("images/calzado/a1win-blanco-suela-negra.webp"),
-      swatches: [
-        { name: "Knit Blanco", hex: "#f4f6f9", code: "A1W-WH" },
-        { name: "Suela Negra", hex: "#141518", code: "SOLE-BK" },
       ],
     },
     {

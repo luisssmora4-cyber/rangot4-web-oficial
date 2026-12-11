@@ -6,6 +6,7 @@ const W = 1080;
 const H = 1920;
 const FONT = `-apple-system, "SF Pro Display", "Inter Variable", Inter, system-ui, "Helvetica Neue", Arial, sans-serif`;
 const NEON = "#c5ff33";
+const GREEN = "#39ff14";
 
 function glow(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, a: number) {
   const g = ctx.createRadialGradient(x, y, 0, x, y, r);
@@ -16,7 +17,7 @@ function glow(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, co
 }
 
 /** Genera la imagen vertical 1080×1920 (historias de WhatsApp / Instagram) con la frase. */
-export async function renderRecap(phrase: string, customSegs?: Seg[]): Promise<Blob> {
+export async function renderRecap(phrase: string, customSegs?: Seg[], styleIndex = 0): Promise<Blob> {
   try {
     await Promise.all([
       document.fonts.load(`700 60px "Inter Variable"`),
@@ -38,6 +39,55 @@ export async function renderRecap(phrase: string, customSegs?: Seg[]): Promise<B
   glow(ctx, 980, 1560, 900, "rgba(197,255,51,A)", 0.16);
   glow(ctx, 540, 960, 700, "rgba(57,255,20,A)", 0.05);
 
+  // Nueve marcos gráficos en negro y verde neón para compartir una señal distinta cada vez.
+  ctx.save();
+  ctx.strokeStyle = styleIndex % 2 ? "rgba(57,255,20,0.42)" : "rgba(197,255,51,0.46)";
+  ctx.fillStyle = "rgba(197,255,51,0.12)";
+  ctx.lineWidth = 3;
+  if (styleIndex % 9 === 0) {
+    ctx.strokeRect(54, 58, W - 108, H - 116);
+    ctx.fillRect(54, 58, 18, 188);
+    ctx.fillRect(W - 72, H - 246, 18, 188);
+  } else if (styleIndex % 9 === 1) {
+    for (let x = 70; x < W; x += 74) for (let y = 70; y < H; y += 74) {
+      ctx.beginPath(); ctx.arc(x, y, 2.5, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.strokeRect(76, 80, W - 152, H - 160);
+  } else if (styleIndex % 9 === 2) {
+    for (let i = -H; i < W; i += 110) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + H, H); ctx.stroke();
+    }
+  } else if (styleIndex % 9 === 3) {
+    for (const r of [300, 410, 520, 630]) {
+      ctx.beginPath(); ctx.arc(W / 2, H / 2, r, -Math.PI * 0.85, Math.PI * 0.85); ctx.stroke();
+    }
+  } else if (styleIndex % 9 === 4) {
+    for (let x = 70; x < W - 70; x += 34) {
+      ctx.fillRect(x, 58, 12, 12);
+      ctx.fillRect(x, H - 70, 12, 12);
+    }
+  } else if (styleIndex % 9 === 5) {
+    ctx.lineWidth = 12;
+    ctx.beginPath(); ctx.moveTo(76, 330); ctx.lineTo(76, 105); ctx.lineTo(270, 105); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(W - 76, H - 330); ctx.lineTo(W - 76, H - 105); ctx.lineTo(W - 270, H - 105); ctx.stroke();
+    ctx.fillRect(W - 220, 290, 12, 290);
+  } else if (styleIndex % 9 === 6) {
+    ctx.beginPath(); ctx.moveTo(54, 440); ctx.lineTo(54, 58); ctx.lineTo(W - 54, 58); ctx.lineTo(W - 54, 230); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(54, H - 440); ctx.lineTo(54, H - 58); ctx.lineTo(W - 54, H - 58); ctx.lineTo(W - 54, H - 230); ctx.stroke();
+  } else if (styleIndex % 9 === 7) {
+    ctx.lineWidth = 2;
+    ctx.strokeRect(42, 42, W - 84, H - 84);
+    ctx.strokeRect(68, 68, W - 136, H - 136);
+    ctx.fillStyle = "rgba(57,255,20,0.7)";
+    for (let i = 0; i < 9; i++) ctx.fillRect(86 + i * 18, H - 102, 9, 3);
+  } else {
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath(); ctx.ellipse(W / 2, H / 2, 330 + i * 64, 190 + i * 78, -0.5, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+  ctx.restore();
+
   // logo (arriba)
   const [vw, vh] = RANGOT4_LOGO_VIEWBOX;
   const lw = 620;
@@ -58,6 +108,9 @@ export async function renderRecap(phrase: string, customSegs?: Seg[]): Promise<B
   (ctx as unknown as { letterSpacing: string }).letterSpacing = "6px";
   ctx.fillText("●  SEÑAL ENCONTRADA", W / 2 + 3, logoBottom + 150);
   (ctx as unknown as { letterSpacing: string }).letterSpacing = "0px";
+  ctx.fillStyle = "rgba(255,255,255,0.55)";
+  ctx.font = `500 27px ${FONT}`;
+  ctx.fillText(new Date().toLocaleDateString("es-VE", { day: "2-digit", month: "short", year: "numeric" }), W / 2, logoBottom + 202);
 
   // frase: ajuste automático para ocupar la pantalla
   const segs = customSegs ?? chunkPhrase(phrase, [2, 3, 4, 2, 3, 2]);
@@ -120,6 +173,7 @@ export async function renderRecap(phrase: string, customSegs?: Seg[]): Promise<B
   ctx.fillStyle = "rgba(255,255,255,0.45)";
   ctx.font = `500 26px ${FONT}`;
   ctx.fillText("Confección textil personalizada · 100% hecha en Venezuela", W / 2, H - 100);
+  ctx.fillStyle = GREEN;
 
   return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("canvas"))), "image/png"));
 }

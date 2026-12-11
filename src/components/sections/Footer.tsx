@@ -1,4 +1,4 @@
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, MessageCircle } from "lucide-react";
 import HalftoneWordmarkFooter from "@/components/ui/halftone-wordmark-footer";
 import { ThinkingOrb } from "@/components/ui/thinking-orbs";
 import { GlowButton } from "@/components/ui/glow-button";
@@ -56,6 +56,15 @@ export function Footer() {
               >
                 Comprar ahora
               </GlowButton>
+              <a
+                href={waLink("Hola Juan, quiero cotizar un pedido grande para mi equipo o institución.")}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-12 items-center gap-2 rounded-full bg-[#c5ff33] px-5 text-xs font-bold text-black transition hover:bg-[#b2f52b]"
+              >
+                <MessageCircle className="size-3.5" />
+                Cotizar pedido grande
+              </a>
               <button
                 type="button"
                 onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}

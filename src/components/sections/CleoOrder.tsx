@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUp, Check, FileDown, Minus, Palette, Plus, ShoppingBag, Trash2 } from "lucide-react";
+import { ArrowUp, CalendarDays, Check, FileDown, Minus, Palette, Plus, ShoppingBag, Trash2 } from "lucide-react";
 import { StarButton } from "@/components/ui/star-button";
 import { Typed, mdSegs } from "@/components/site/Typed";
 import { CleoDotOrb } from "@/components/site/CleoDotOrb";
 import { INITIAL_CUSTOMIZATION, JacketCustomizer, type JacketCustomization } from "@/components/site/JacketCustomizer";
+import { JacketTryOn } from "@/components/site/JacketTryOn";
 import { PdfSignatureWorkflow, type PdfWorkflowStage } from "@/components/site/PdfSignatureWorkflow";
 import { useCart } from "@/context/CartContext";
 import {
@@ -17,6 +18,7 @@ import {
 import { waLink } from "@/data/site";
 import { preloadOrderPdfImages, type OrderPdfData, type SignaturePayload } from "@/lib/orderPdf";
 import { useInView, useVisible } from "@/hooks/useInView";
+import { useBcvRate } from "@/hooks/useBcvRate";
 
 interface ChatMsg {
   id: number;
@@ -34,7 +36,7 @@ const QUICK_CHIPS = [
 ];
 
 /** Motor inteligente de respuestas de C.L.E.O. (tallas, colores aprobados y producción) */
-function cleoReply(raw: string): { text: string; suggestedSize?: string; suggestColorPanel?: boolean } {
+export function cleoReply(raw: string): { text: string; suggestedSize?: string; suggestColorPanel?: boolean } {
   const t = raw.toLowerCase();
 
   const mHeight = t.match(/1[.,](\d{2})/) || t.match(/(\d{3})\s*cm/);
@@ -101,12 +103,72 @@ function fmtUSD(v: number) {
   return `$${v.toFixed(2).replace(".", ",")}`;
 }
 
+function fmtBs(usd: number, rate: number | null) {
+  return rate ? `Bs. ${new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(usd * rate)}` : "BCV al confirmar";
+}
+
+const localISODate = (date = new Date()) => {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+};
+
+function easterSunday(year: number) {
+  const a = year % 19;
+  const b = Math.floor(year / 100);
+  const c = year % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31);
+  const day = ((h + l - 7 * m + 114) % 31) + 1;
+  return new Date(year, month - 1, day);
+}
+
+function isBusinessDay(value: string) {
+  if (!value) return false;
+  const date = new Date(`${value}T12:00:00`);
+  if (Number.isNaN(date.getTime()) || date.getDay() === 0 || date.getDay() === 6) return false;
+  const year = date.getFullYear();
+  const easter = easterSunday(year);
+  const holidays = new Set(["01-01", "02-12", "04-19", "06-24", "07-05", "07-24", "10-12", "12-24", "12-25", "12-31"]);
+  for (const offset of [-48, -47, -3, -2]) {
+    const movable = new Date(easter);
+    movable.setDate(movable.getDate() + offset);
+    if (localISODate(movable) === value) return false;
+  }
+  return !holidays.has(value.slice(5));
+}
+
+function addBusinessDays(from: string, days: number) {
+  const date = new Date(`${from}T12:00:00`);
+  let count = 0;
+  while (count < days) {
+    date.setDate(date.getDate() + 1);
+    if (isBusinessDay(localISODate(date))) count += 1;
+  }
+  return localISODate(date);
+}
+
+function dateLabel(value: string) {
+  if (!value) return "Por definir";
+  return new Date(`${value}T12:00:00`).toLocaleDateString("es-VE", { day: "2-digit", month: "long", year: "numeric" });
+}
+
 /** 7 · C.L.E.O. (monocromático negro/gris, centrado al inicio → orbe de puntos pensando → chat fluido)
  *  + Formulario Avanzado scrollable internamente con facturación agrupada, paleta de sublimación con tonos permitidos,
  *  personalizador interactivo de 5 zonas con maqueta en vivo, generación PDF con ThinkingOrb y firma digital. */
 export function CleoOrder() {
   const [ref, seen] = useInView<HTMLElement>(0.15);
   const visible = useVisible(ref);
+  const { value: bcvRate, updatedAt: bcvUpdatedAt } = useBcvRate();
   const {
     items,
     groupedItems,
@@ -143,6 +205,9 @@ export function CleoOrder() {
   const [customization, setCustomization] = useState<JacketCustomization>(INITIAL_CUSTOMIZATION);
   const [notes, setNotes] = useState("");
   const [formErr, setFormErr] = useState("");
+  const [dateErr, setDateErr] = useState("");
+  const [productionStart, setProductionStart] = useState(() => localISODate());
+  const [requestedDelivery, setRequestedDelivery] = useState(() => addBusinessDays(localISODate(), 10));
 
   // === FLUJO PDF + THINKING ORB PANTALLA COMPLETA + FIRMA ===
   const [pdfStage, setPdfStage] = useState<PdfWorkflowStage>("closed");
@@ -198,12 +263,22 @@ export function CleoOrder() {
 
   // Modelos activos para mostrar paletas de sublimación (si el carrito está vacío, usa el modelo de referencia)
   const manualModelObj = CATALOGO_MODELOS.find((m) => m.code === manualModelCode) ?? CATALOGO_MODELOS[0];
+  const previewModelObj = groupedItems.length > 0
+    ? CATALOGO_MODELOS.find((m) => m.code === groupedItems[0].code) ?? manualModelObj
+    : manualModelObj;
   const paletteModels =
     groupedItems.length > 0
       ? groupedItems.map((g) => ({ code: g.code, name: g.name }))
       : [{ code: manualModelObj.code, name: manualModelObj.name }];
 
   const estimatedTotal = totalAmount > 0 ? totalAmount : manualQty * manualModelObj.price;
+  const orderQuantity = totalQty > 0 ? totalQty : manualQty;
+  const isLargeOrder = orderQuantity >= 100;
+  const minDelivery = addBusinessDays(productionStart, isLargeOrder ? 15 : 10);
+
+  useEffect(() => {
+    if (requestedDelivery < minDelivery) setRequestedDelivery(minDelivery);
+  }, [minDelivery, requestedDelivery]);
 
   const buildOrderMessage = (folio: string) => {
     const prendas =
@@ -221,6 +296,9 @@ export function CleoOrder() {
       `Correo: ${email} | Tel: ${phone}`,
       `Prendas:\n${prendas}`,
       `Total est.: ${fmtUSD(estimatedTotal)}`,
+      `Equivalencia BCV referencial: ${fmtBs(estimatedTotal, bcvRate)}${bcvUpdatedAt ? ` · ${new Date(bcvUpdatedAt).toLocaleDateString("es-VE")}` : ""}`,
+      `Inicio de producción solicitado: ${dateLabel(productionStart)}`,
+      `Entrega solicitada: ${dateLabel(requestedDelivery)}${isLargeOrder ? " · Pedido grande, sujeto a revisión" : ""}`,
       selectedTexture ? `Textura VIP: ${selectedTexture}` : "",
       notes.trim() ? `Comentarios: ${notes.trim()}` : "",
     ]
@@ -238,6 +316,15 @@ export function CleoOrder() {
       setFormErr("Indica el nombre de tu empresa, unidad o institución.");
       return;
     }
+    if (!isBusinessDay(productionStart)) {
+      setDateErr("Elige un día hábil para iniciar la producción.");
+      return;
+    }
+    if (!isBusinessDay(requestedDelivery) || requestedDelivery < minDelivery) {
+      setDateErr(`La entrega debe ser un día hábil a partir del ${dateLabel(minDelivery)}.`);
+      return;
+    }
+    setDateErr("");
     setFormErr("");
 
     const folio = `R4-${String(Date.now()).slice(-6)}`;
@@ -249,9 +336,9 @@ export function CleoOrder() {
       email: email.trim(),
       phone: phone.trim(),
       items,
-      manualModelCode: manualModelObj.code,
-      manualModelName: manualModelObj.name,
-      manualModelImage: manualModelObj.frontImage,
+      manualModelCode: previewModelObj.code,
+      manualModelName: previewModelObj.name,
+      manualModelImage: previewModelObj.frontImage,
       manualQty,
       selectedSizes,
       colorOverrides,
@@ -259,17 +346,26 @@ export function CleoOrder() {
       customization,
       notes,
       estimatedTotal,
+      bcvRate,
+      bcvRateUpdatedAt: bcvUpdatedAt,
+      productionStart,
+      requestedDelivery,
+      isLargeOrder,
       signature: null,
     };
     setPdfData(basePayload);
     setPdfStage("generating");
 
     // Precarga en paralelo las fotos reales de cada chaqueta/producto mientras corre ThinkingOrb (~1.6s)
-    const [productImages] = await Promise.all([
+    const [pdfAssets] = await Promise.all([
       preloadOrderPdfImages(basePayload),
       new Promise((res) => window.setTimeout(res, 1650)),
     ]);
-    setPdfData((prev) => (prev ? { ...prev, productImages } : { ...basePayload, productImages }));
+    setPdfData((prev) =>
+      prev
+        ? { ...prev, productImages: pdfAssets.productImages, customizationPreview: pdfAssets.customizationPreview }
+        : { ...basePayload, productImages: pdfAssets.productImages, customizationPreview: pdfAssets.customizationPreview },
+    );
     setPdfStage("preview");
   };
 
@@ -282,7 +378,7 @@ export function CleoOrder() {
       ref={ref}
       id="cleo"
       data-tone="dark"
-      aria-label="Asistente C.L.E.O. y Ficha de Pedido"
+      aria-label="Ficha de pedido RangoT4"
       className="relative z-10 min-h-[100svh] w-full overflow-hidden bg-[#070709] px-3.5 pb-12 pt-24 text-white sm:px-8 sm:pt-24"
       style={{
         backgroundImage: "radial-gradient(rgba(255,255,255,0.07) 1px, transparent 1px)",
@@ -295,13 +391,13 @@ export function CleoOrder() {
             as="h2"
             start={seen}
             speed={16}
-            segments={mdSegs("**C.L.E.O.** calcula tu talla y **arma tu pedido.**")}
+            segments={mdSegs("**Arma tu pedido** con una ficha clara y lista para confirmar.")}
             boldClass="font-bold text-white"
             lightClass="font-normal text-white/70"
             className="text-[clamp(1.5rem,2.7vw,2.35rem)] leading-tight tracking-[-0.03em]"
           />
           <p className="mt-1 text-xs text-white/55 sm:text-sm">
-            Asesoría de medidas a la izquierda · Ficha avanzada con previsualización en vivo y firma PDF a la derecha.
+            C.L.E.O. te acompaña desde el botón flotante; aquí eliges prendas, tallas, logos y fechas de entrega.
           </p>
         </header>
 
@@ -310,7 +406,7 @@ export function CleoOrder() {
               PANEL IZQUIERDO: C.L.E.O. ESTRICTAMENTE MONOCROMÁTICO (NEGRO / GRISES)
               Estado inicial centrado → al enviar baja la barra y activa el orbe de puntos pensando
              ======================================================================== */}
-          <div className="relative flex min-h-[520px] flex-col overflow-hidden rounded-[28px] border border-white/12 bg-[#0b0c0e] shadow-2xl lg:col-span-5 lg:h-[700px]">
+          <div aria-hidden="true" className="hidden">
             {/* Halo sutil monocromático blanco/gris */}
             <div
               aria-hidden
@@ -520,7 +616,7 @@ export function CleoOrder() {
              ======================================================================== */}
           <form
             onSubmit={handleGeneratePdf}
-            className="flex flex-col overflow-hidden rounded-[28px] border border-white/14 bg-[#0d0e13]/95 shadow-2xl backdrop-blur-xl lg:col-span-7 lg:h-[700px]"
+            className="col-span-full flex flex-col overflow-hidden rounded-[28px] border border-white/14 bg-[#0d0e13]/95 shadow-2xl backdrop-blur-xl lg:h-[700px]"
           >
             {/* Cabecera fija del formulario */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4 sm:px-6">
@@ -535,8 +631,8 @@ export function CleoOrder() {
               <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1.5 text-xs font-semibold text-white/85">
                 <ShoppingBag className="size-3.5 text-[#c5ff33]" />
                 {totalQty > 0
-                  ? `${totalQty.toLocaleString("es-VE")} ud(s) · ${fmtUSD(totalAmount)}`
-                  : `${manualQty} ud(s) · ${fmtUSD(estimatedTotal)}`}
+                  ? `${totalQty.toLocaleString("es-VE")} ud(s) · ${fmtUSD(totalAmount)} · ${fmtBs(totalAmount, bcvRate)}`
+                  : `${manualQty} ud(s) · ${fmtUSD(estimatedTotal)} · ${fmtBs(estimatedTotal, bcvRate)}`}
               </span>
             </div>
 
@@ -621,7 +717,10 @@ export function CleoOrder() {
                 <div className="rounded-2xl border border-[#c5ff33]/30 bg-[#c5ff33]/[0.05] p-3.5">
                   <div className="mb-2.5 flex items-center justify-between">
                     <span className="text-xs font-bold text-[#c5ff33]">Facturación sincronizada del carrito</span>
-                    <span className="text-sm font-bold tabular-nums text-white">{fmtUSD(totalAmount)}</span>
+                    <span className="text-right">
+                      <span className="block text-sm font-bold tabular-nums text-white">{fmtUSD(totalAmount)}</span>
+                      <span className="block text-[10px] text-white/55">{fmtBs(totalAmount, bcvRate)} · referencial</span>
+                    </span>
                   </div>
                   <div className="space-y-2">
                     {groupedItems.map((group) => (
@@ -646,7 +745,7 @@ export function CleoOrder() {
                                 {group.name} <span className="text-white/45">({group.code})</span>
                               </p>
                               <p className="text-[11px] text-white/60">
-                                {group.totalQty.toLocaleString("es-VE")} uds · {fmtUSD(group.subtotal)}
+                                {group.totalQty.toLocaleString("es-VE")} uds · {fmtUSD(group.subtotal)} · {fmtBs(group.subtotal, bcvRate)}
                               </p>
                             </div>
                           </div>
@@ -857,7 +956,10 @@ export function CleoOrder() {
                 </div>
               </div>
 
-              {/* 5. CONFIRMACIÓN DE TALLAS (ADULTOS + NIÑOS) */}
+              {/* 5. VISTA DE MODELO Y DISEÑO SELECCIONADO */}
+              <JacketTryOn product={previewModelObj} />
+
+              {/* 6. CONFIRMACIÓN DE TALLAS (ADULTOS + NIÑOS) */}
               <div>
                 <span className="mb-1.5 block text-xs font-medium text-white/75">
                   Confirmación de tallas {groupedItems.length > 0 ? "(ya traídas del carrito + extras opcionales)" : "(Adultos y Niños)"}
@@ -902,10 +1004,64 @@ export function CleoOrder() {
                 </div>
               </div>
 
-              {/* 6. PERSONALIZADOR INTERACTIVO DE 5 ZONAS + MAQUETA EN VIVO */}
+              {/* 7. PERSONALIZADOR INTERACTIVO DE 5 ZONAS + MAQUETA EN VIVO */}
               <JacketCustomizer value={customization} onChange={setCustomization} />
 
-              {/* 7. COMENTARIOS ADICIONALES (SIEMPRE DISPONIBLE) */}
+              {/* 7. FECHAS DE PRODUCCIÓN Y ENTREGA */}
+              <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-3.5 sm:p-4">
+                <div className="mb-3 flex items-center gap-2">
+                  <CalendarDays className="size-4 text-[#c5ff33]" />
+                  <span className="text-[10.5px] font-bold uppercase tracking-[0.18em] text-[#c5ff33]">Calendario de producción</span>
+                </div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="mb-1 block text-xs font-medium text-white/75">Inicio solicitado</span>
+                    <input
+                      type="date"
+                      min={localISODate()}
+                      value={productionStart}
+                      onChange={(event) => {
+                        if (!isBusinessDay(event.target.value)) {
+                          setDateErr("Elige un día hábil; el calendario evita fines de semana y feriados nacionales.");
+                          return;
+                        }
+                        setDateErr("");
+                        setProductionStart(event.target.value);
+                      }}
+                      className="h-10 w-full rounded-xl border border-white/15 bg-white/[0.06] px-3 text-sm text-white [color-scheme:dark] focus:border-[#c5ff33] focus:outline-none"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-xs font-medium text-white/75">Entrega solicitada</span>
+                    <input
+                      type="date"
+                      min={minDelivery}
+                      value={requestedDelivery}
+                      onChange={(event) => {
+                        const next = event.target.value;
+                        if (!isBusinessDay(next) || next < minDelivery) {
+                          setDateErr(`Elige un día hábil desde el ${dateLabel(minDelivery)} en adelante.`);
+                          return;
+                        }
+                        setDateErr("");
+                        setRequestedDelivery(next);
+                      }}
+                      className="h-10 w-full rounded-xl border border-white/15 bg-white/[0.06] px-3 text-sm text-white [color-scheme:dark] focus:border-[#c5ff33] focus:outline-none"
+                    />
+                  </label>
+                </div>
+                <p className="mt-2 text-[10px] leading-relaxed text-white/50">
+                  Producción estándar: 10 días hábiles. Feriados y fines de semana quedan fuera del cálculo.
+                </p>
+                {isLargeOrder && (
+                  <p className="mt-2 rounded-xl border border-[#c5ff33]/35 bg-[#c5ff33]/[0.07] px-3 py-2 text-[11px] leading-relaxed text-[#d9ff9d]">
+                    Pedido de {orderQuantity.toLocaleString("es-VE")} prendas: se reservan 15 días hábiles y Juan confirma la fecha final por WhatsApp.
+                  </p>
+                )}
+                {dateErr && <p className="mt-2 text-xs font-semibold text-amber-200">{dateErr}</p>}
+              </div>
+
+              {/* 8. COMENTARIOS ADICIONALES */}
               <label className="block">
                 <span className="mb-1 block text-xs font-medium text-white/75">
                   Comentarios adicionales de entrega o confección
@@ -926,7 +1082,8 @@ export function CleoOrder() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-[#0a0b0f]/95 px-5 py-4 sm:px-6">
               <div>
                 <span className="block text-[10.5px] uppercase tracking-[0.14em] text-white/45">Total estimado</span>
-                <span className="text-xl font-bold tabular-nums text-white">{fmtUSD(estimatedTotal)}</span>
+                <span className="block text-xl font-bold tabular-nums text-white">{fmtUSD(estimatedTotal)}</span>
+                <span className="block text-[10px] text-white/55">{fmtBs(estimatedTotal, bcvRate)} · tasa referencial</span>
               </div>
               <StarButton
                 type="submit"

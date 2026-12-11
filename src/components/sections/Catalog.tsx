@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
-import { ChevronLeft, ChevronRight, Minus, Plus, Shirt, ShoppingCart } from "lucide-react";
+import { ChevronLeft, ChevronRight, MessageCircle, Minus, Plus, Shirt, ShoppingCart } from "lucide-react";
 import {
   ADULT_SIZES,
   CALZADO_A1WIN,
@@ -19,13 +19,15 @@ import { StarButton } from "@/components/ui/star-button";
 import { Typed, mdSegs } from "@/components/site/Typed";
 import { useCart } from "@/context/CartContext";
 import { useInView } from "@/hooks/useInView";
+import { useBcvRate } from "@/hooks/useBcvRate";
+import { waLink } from "@/data/site";
 
 const VIEWS = ["Frente", "Espalda", "Detalle"] as const;
 
 type MainCategory = "chaquetas" | "calzados" | "franelas";
 
 const JACKET_SUBS: { id: JacketSubType; label: string }[] = [
-  { id: "cortaviento", label: "Cortaviento (25)" },
+  { id: "cortaviento", label: "Cortaviento (40)" },
   { id: "cuello-mao", label: "Cuello Mao" },
   { id: "cuello-presentacion", label: "Cuello Presentación" },
 ];
@@ -36,7 +38,19 @@ const SHIRT_SUBS: { id: ShirtSubType; label: string }[] = [
   { id: "sin-manga", label: "Sin manga" },
 ];
 
-function AnimatedPrice({ value, start }: { value: number; start: boolean }) {
+function AnimatedPrice({
+  value,
+  start,
+  bcvRate,
+  regularValue,
+  rateDate,
+}: {
+  value: number;
+  start: boolean;
+  bcvRate: number | null;
+  regularValue?: number;
+  rateDate: string | null;
+}) {
   const [val, setVal] = useState(0);
   const ran = useRef(false);
 
@@ -67,13 +81,17 @@ function AnimatedPrice({ value, start }: { value: number; start: boolean }) {
   const adjCents = cents === 100 ? 0 : cents;
 
   return (
-    <div
-      className="inline-flex origin-right cursor-default items-baseline font-bold tracking-tight text-neutral-950 transition-transform duration-200 ease-out hover:scale-[1.12]"
-      title="Precio unitario"
-    >
-      <span className="mr-1 hidden text-[10.5px] font-medium tracking-tight text-neutral-400 sm:inline">Precio</span>
-      <span className="text-[17px] leading-none tabular-nums sm:text-[22px]">${adjWhole}</span>
-      <span className="text-[10.5px] font-semibold tabular-nums sm:text-xs">,{String(adjCents).padStart(2, "0")}</span>
+    <div className="flex origin-right cursor-default flex-col items-end font-bold tracking-tight text-neutral-950 transition-transform duration-200 ease-out hover:scale-[1.04]" title={rateDate ? `Precio unitario · Tasa oficial BCV actualizada ${new Date(rateDate).toLocaleDateString("es-VE")}` : "Precio unitario · Equivalencia BCV al confirmar"}>
+      <div className="flex items-baseline gap-1">
+        {regularValue && <span className="text-[10px] font-medium tabular-nums text-neutral-400 line-through sm:text-xs">${regularValue.toFixed(2).replace(".", ",")}</span>}
+        {regularValue && <span className="text-[8px] font-bold uppercase tracking-wide text-emerald-700">Oferta</span>}
+        <span className="mr-0.5 hidden text-[9px] font-medium tracking-tight text-neutral-400 sm:inline">USD</span>
+        <span className="text-[17px] leading-none tabular-nums sm:text-[22px]">${adjWhole}</span>
+        <span className="text-[10.5px] font-semibold tabular-nums sm:text-xs">,{String(adjCents).padStart(2, "0")}</span>
+      </div>
+      <span className="mt-1 text-[8.5px] font-semibold leading-none text-neutral-500 sm:text-[9px]">
+        {bcvRate ? `BCV · Bs. ${new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value * bcvRate)}` : "BCV al confirmar"}
+      </span>
     </div>
   );
 }
@@ -82,12 +100,14 @@ interface CardProps {
   product: CatalogProduct;
   seen: boolean;
   open: boolean;
+  bcvRate: number | null;
+  rateDate: string | null;
   onOpen: () => void;
   onClose: () => void;
 }
 
 /** Cápsula estándar de prenda (Chaquetas Cortaviento con foto real, Cuello Mao / Presentación y Franelas sin foto) */
-function ProductCard({ product, seen, open, onOpen, onClose }: CardProps) {
+function ProductCard({ product, seen, open, onOpen, onClose, bcvRate, rateDate }: CardProps) {
   const { addItem } = useCart();
   const [slide, setSlide] = useState(0);
   const [sizeGroup, setSizeGroup] = useState<"adulto" | "nino">("adulto");
@@ -268,7 +288,7 @@ function ProductCard({ product, seen, open, onOpen, onClose }: CardProps) {
             Detalles
           </span>
         </button>
-        <AnimatedPrice value={product.price} start={seen} />
+        <AnimatedPrice value={product.price} start={seen} bcvRate={bcvRate} rateDate={rateDate} />
       </div>
 
       {/* Capa desplegada con degradado oscuro + estrellas + Adultos/Niños + qty hasta 5.000 + StarButton Agregar */}
@@ -409,18 +429,22 @@ function ProductCard({ product, seen, open, onOpen, onClose }: CardProps) {
   );
 }
 
-/** Cápsula de Calzado A1WIN ($45,99) — mismo diseño de cápsula que las chaquetas,
+/** Cápsula de Calzado A1WIN ($69,99 antes · $55 ahora) — mismo diseño de cápsula que las chaquetas,
  *  con la animación de cambio de color estilo kedhareswer/sneaker-product-hero (sin zapato flotando). */
 function A1WinSneakerCard({
   seen,
   open,
   onOpen,
   onClose,
+  bcvRate,
+  rateDate,
 }: {
   seen: boolean;
   open: boolean;
   onOpen: () => void;
   onClose: () => void;
+  bcvRate: number | null;
+  rateDate: string | null;
 }) {
   const { addItem } = useCart();
   const variants = CALZADO_A1WIN.variants;
@@ -606,7 +630,7 @@ function A1WinSneakerCard({
         })}
       </div>
 
-      {/* Barra inferior primer vistazo: Metal pill Detalles + Precio $45,99 */}
+      {/* Barra inferior primer vistazo: Detalles + oferta A1WIN */}
       <div
         className={`absolute inset-x-2.5 bottom-2.5 z-10 flex items-center justify-between transition-opacity duration-200 sm:inset-x-3.5 sm:bottom-3.5 ${
           open ? "pointer-events-none opacity-0" : "opacity-100"
@@ -624,7 +648,7 @@ function A1WinSneakerCard({
             Detalles
           </span>
         </button>
-        <AnimatedPrice value={CALZADO_A1WIN.price} start={seen} />
+        <AnimatedPrice value={CALZADO_A1WIN.price} start={seen} bcvRate={bcvRate} rateDate={rateDate} regularValue={CALZADO_A1WIN.regularPrice} />
       </div>
 
       {/* Capa desplegada: nombre, variante, colores interactivos, 5 estrellas, tallas de calzado 36–45, qty y Agregar */}
@@ -761,11 +785,12 @@ function A1WinSneakerCard({
 }
 
 /** 5 · Modelos existentes (Catálogo oficial):
- *  Botones StarButton verde fluorescente para Chaquetas (Cortaviento 25 / Cuello Mao / Cuello Presentación),
- *  Calzados A1WIN ($45,99 con animación de cambio de color) y Franelas (Manga corta / Manga larga / Sin manga). */
+ *  Botones StarButton verde fluorescente para Chaquetas (Cortaviento 40 / Cuello Mao / Cuello Presentación),
+ *  Calzados A1WIN (oferta $55 con tres variantes) y Franelas (Manga corta / Manga larga / Sin manga). */
 export function Catalog() {
   const [ref, seen] = useInView<HTMLElement>(0.12);
   const { totalQty, setCartOpen } = useCart();
+  const { value: bcvRate, updatedAt: rateDate } = useBcvRate();
 
   const [mainCat, setMainCat] = useState<MainCategory>("chaquetas");
   const [jacketSub, setJacketSub] = useState<JacketSubType>("cortaviento");
@@ -822,7 +847,16 @@ export function Catalog() {
             </p>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center justify-end gap-2 sm:gap-4">
+            <a
+              href={waLink("Hola Juan, quiero una cotización por volumen para mi equipo o institución.")}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-10 items-center gap-2 rounded-full bg-[#c5ff33] px-3.5 text-[11px] font-bold text-black shadow-sm transition hover:bg-[#b2f52b] sm:h-11 sm:px-4 sm:text-xs"
+            >
+              <MessageCircle className="size-3.5" />
+              Cotizar por volumen
+            </a>
             <button
               type="button"
               onClick={(e) => {
@@ -945,7 +979,7 @@ export function Catalog() {
         {mainCat === "calzados" && (
           <div className="mb-7 flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-2 rounded-full border border-black/10 bg-white px-4 py-1.5 text-xs font-semibold text-neutral-800">
-              Línea A1WIN · 4 combinaciones de color en la misma cápsula · Toca los círculos para cambiar color
+              Línea A1WIN · 3 combinaciones de color en la misma cápsula · Toca los círculos para cambiar color
             </span>
           </div>
         )}
@@ -958,6 +992,8 @@ export function Catalog() {
               open={openId === CALZADO_A1WIN.id}
               onOpen={() => setOpenId(CALZADO_A1WIN.id)}
               onClose={() => setOpenId((cur) => (cur === CALZADO_A1WIN.id ? null : cur))}
+              bcvRate={bcvRate}
+              rateDate={rateDate}
             />
           </div>
         ) : (
@@ -970,6 +1006,8 @@ export function Catalog() {
                 open={openId === product.id}
                 onOpen={() => setOpenId(product.id)}
                 onClose={() => setOpenId((cur) => (cur === product.id ? null : cur))}
+                bcvRate={bcvRate}
+                rateDate={rateDate}
               />
             ))}
           </div>

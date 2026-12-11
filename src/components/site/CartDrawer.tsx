@@ -3,9 +3,14 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Minus, Plus, ShoppingCart, Trash2, X } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { MAX_ORDER_QTY } from "@/data/catalog";
+import { useBcvRate } from "@/hooks/useBcvRate";
 
 function fmtUSD(v: number) {
   return `$${v.toFixed(2).replace(".", ",")}`;
+}
+
+function fmtBs(usd: number, rate: number | null) {
+  return rate ? `Bs. ${new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(usd * rate)}` : "BCV al confirmar";
 }
 
 /** Pestaña lateral del carrito agrupada por modelo:
@@ -13,6 +18,7 @@ function fmtUSD(v: number) {
 export function CartDrawer() {
   const { groupedItems, cartOpen, setCartOpen, updateQty, setQty, removeItem, removeModel, totalQty, totalAmount } =
     useCart();
+  const { value: bcvRate, updatedAt: bcvUpdatedAt } = useBcvRate();
 
   const goOrder = () => {
     setCartOpen(false);
@@ -131,7 +137,10 @@ export function CartDrawer() {
                               {group.totalQty.toLocaleString("es-VE")} ud{group.totalQty === 1 ? "" : "s"} ·{" "}
                               {group.entries.length} {group.entries.length === 1 ? "talla" : "tallas"}
                             </span>
-                            <span className="font-bold tabular-nums text-neutral-950">{fmtUSD(group.subtotal)}</span>
+                            <span className="text-right">
+                              <span className="block font-bold tabular-nums text-neutral-950">{fmtUSD(group.subtotal)}</span>
+                              <span className="block text-[9px] text-neutral-500">{fmtBs(group.subtotal, bcvRate)}</span>
+                            </span>
                           </div>
                         </div>
                       </div>
@@ -206,6 +215,9 @@ export function CartDrawer() {
                 <div>
                   <span className="block text-xs font-medium text-neutral-500">Subtotal estimado</span>
                   <span className="text-[10.5px] text-neutral-400">Capacidad hasta 5.000 uds por modelo</span>
+                  <span className="mt-0.5 block text-[10px] text-neutral-500" title={bcvUpdatedAt ? `Tasa consultada ${new Date(bcvUpdatedAt).toLocaleDateString("es-VE")}` : undefined}>
+                    {fmtBs(totalAmount, bcvRate)} · tasa referencial
+                  </span>
                 </div>
                 <motion.span
                   key={totalAmount.toFixed(2)}

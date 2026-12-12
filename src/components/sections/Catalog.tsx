@@ -175,6 +175,7 @@ function ProductCard({ product, seen, open, onOpen, onClose, bcvRate, rateDate }
           alt={`${product.name} · ${VIEWS[slide]}`}
           loading="lazy"
           draggable={false}
+          style={{ backgroundColor: "#ffffff" }}
           className={`h-full w-full transition-transform duration-400 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             slide === 2 ? "object-cover" : "object-contain px-2 pb-10 pt-2 sm:px-3 sm:pb-11 sm:pt-3"
           } ${open && slide !== 2 ? "-translate-y-4 scale-[1.04]" : ""}`}
@@ -828,7 +829,7 @@ export function Catalog() {
       onClick={() => {
         if (openId) setOpenId(null);
       }}
-      className="relative z-10 min-h-[100svh] w-full bg-[#ececec] px-3.5 py-24 text-neutral-900 sm:px-8"
+      className="relative z-10 min-h-[100svh] w-full bg-white px-3.5 py-24 text-neutral-900 sm:px-8"
     >
       <div className="mx-auto max-w-[1480px]">
         <header className="mb-6 flex flex-wrap items-center justify-between gap-4">

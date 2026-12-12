@@ -5,7 +5,6 @@ import { StarButton } from "@/components/ui/star-button";
 import { Typed, mdSegs } from "@/components/site/Typed";
 import { CleoDotOrb } from "@/components/site/CleoDotOrb";
 import { INITIAL_CUSTOMIZATION, JacketCustomizer, type JacketCustomization } from "@/components/site/JacketCustomizer";
-import { JacketTryOn } from "@/components/site/JacketTryOn";
 import { PdfSignatureWorkflow, type PdfWorkflowStage } from "@/components/site/PdfSignatureWorkflow";
 import { useCart } from "@/context/CartContext";
 import {
@@ -956,9 +955,6 @@ export function CleoOrder() {
                 </div>
               </div>
 
-              {/* 5. VISTA DE MODELO Y DISEÑO SELECCIONADO */}
-              <JacketTryOn product={previewModelObj} />
-
               {/* 6. CONFIRMACIÓN DE TALLAS (ADULTOS + NIÑOS) */}
               <div>
                 <span className="mb-1.5 block text-xs font-medium text-white/75">
@@ -1005,7 +1001,7 @@ export function CleoOrder() {
               </div>
 
               {/* 7. PERSONALIZADOR INTERACTIVO DE 5 ZONAS + MAQUETA EN VIVO */}
-              <JacketCustomizer value={customization} onChange={setCustomization} />
+              <JacketCustomizer product={previewModelObj} value={customization} onChange={setCustomization} />
 
               {/* 7. FECHAS DE PRODUCCIÓN Y ENTREGA */}
               <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-3.5 sm:p-4">

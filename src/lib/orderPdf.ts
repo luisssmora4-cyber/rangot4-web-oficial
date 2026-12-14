@@ -37,7 +37,7 @@ export interface OrderPdfData {
 }
 
 function fmtUSD(v: number) {
-  return `$${v.toFixed(2).replace(".", ",")}`;
+  return `$${v.toFixed(2).replace(".", ",")} BCV`;
 }
 
 function safeAddImage(doc: jsPDF, dataUrl: string, x: number, y: number, w: number, h: number) {

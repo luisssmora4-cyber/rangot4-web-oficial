@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { CartProvider } from "@/context/CartContext";
 import { SiteNav } from "@/components/site/SiteNav";
 import { CartDrawer } from "@/components/site/CartDrawer";
+import { ClubPopup } from "@/components/site/ClubPopup";
 import { Cover } from "@/components/sections/Cover";
 import { Signal } from "@/components/sections/Signal";
 import { About } from "@/components/sections/About";
@@ -22,6 +23,7 @@ export default function App() {
     <CartProvider>
       <SiteNav />
       <CartDrawer />
+      <ClubPopup />
       <main>
         <Cover />
         <Signal />

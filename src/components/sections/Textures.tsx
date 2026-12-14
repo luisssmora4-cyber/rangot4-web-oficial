@@ -139,8 +139,11 @@ function TextureCatalogCard({ texture, open, isSelected, onOpen, onClose }: Text
           <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#c5ff33] sm:text-[11px]">
             {texture.code}
           </span>
-          <span className="text-[17px] font-bold leading-none tabular-nums text-white sm:text-[21px]">
-            $12<span className="text-[11px] font-semibold text-white/75">,99</span>
+          <span className="inline-flex items-baseline gap-1 text-[17px] font-bold leading-none tabular-nums text-white sm:text-[21px]">
+            <span>
+              $12<span className="text-[11px] font-semibold text-white/75">,99</span>
+            </span>
+            <span className="text-[9.5px] font-bold uppercase tracking-wider text-[#c5ff33]">BCV</span>
           </span>
         </div>
 
@@ -299,7 +302,7 @@ export function Textures() {
                   expires: "Acceso VIP",
                   expired: "Solicita un nuevo código",
                   checking: "Verificando…",
-                  wrong: "Código incorrecto. Intenta de nuevo.",
+                  wrong: "Verifica los 6 dígitos e inténtalo de nuevo.",
                   accepted: "Acceso verificado",
                   resend: "Solicitar código",
                 }}
@@ -325,7 +328,7 @@ export function Textures() {
                 </GlowButton>
               </div>
               <p className="mt-3 text-center text-[11.5px] text-white/60 drop-shadow">
-                Ingresa tu clave privada de 6 dígitos para desbloquear las texturas exclusivas ($12,99).
+                Ingresa tu clave privada de 6 dígitos para explorar las texturas exclusivas ($12,99 BCV).
               </p>
             </motion.div>
           ) : (
@@ -340,7 +343,7 @@ export function Textures() {
               <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
                 <div>
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-[#c5ff33]/40 bg-[#c5ff33]/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-[#c5ff33]">
-                    <Sparkles className="size-3" /> Bóveda VIP desbloqueada · 15 texturas · $12,99 c/u
+                    <Sparkles className="size-3" /> Bóveda VIP desbloqueada · 15 texturas · $12,99 BCV c/u
                   </span>
                   <Typed
                     as="h2"

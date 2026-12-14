@@ -252,7 +252,7 @@ function makeCV(
     category,
     subType: "cortaviento",
     description,
-    price: 55.99,
+    price: 69.99,
     rating,
     sizes: [...ADULT_SIZES],
     frontImage: asset(`images/catalogo/cv/${code}.webp`),
@@ -264,44 +264,59 @@ function makeCV(
   };
 }
 
-/** 25 Chaquetas Cortaviento reales ordenadas por color:
- *  Oscuros (001–008) → Azules (009–013) → Verdes (014–018) → Claros/Arena (019–020) → Rojos/Fuertes (021–025) */
+/** 40 Chaquetas Cortaviento reales ordenadas por color ($69,99 tasa BCV):
+ *  Oscuros (001–014) → Azules (015–023) → Verdes (024–032) → Claros/Arena & Fuertes (033–040) */
 export const CATALOGO_MODELOS: CatalogProduct[] = [
-  // === 1. OSCUROS ===
+  // === 1. OSCUROS (14) ===
   makeCV("R4-CV-001", "Ónix Sigilo", "Oscuros", "Cortaviento micro-ripstop negro mate con trama geométrica tono sobre tono.", "Negro & Grafito", PALETTE_DARK, 5.0),
   makeCV("R4-CV-002", "Mucubají Nocturno", "Oscuros", "Acabado carbón micro-hexagonal hidro-repelente con cierre blindado.", "Negro & Grafito", PALETTE_DARK, 4.9),
   makeCV("R4-CV-003", "Grafito Comando", "Oscuros", "Camuflado táctico en grafito y negro carbón de alta definición 4K.", "Negro & Grafito", PALETTE_DARK, 4.9),
-  makeCV("R4-CV-004", "Tricolor Sigilo", "Oscuros", "Camo oscuro sobrio con destello tricolor táctico en manga izquierda.", "Negro & Tricolor", PALETTE_DARK, 5.0),
-  makeCV("R4-CV-005", "Ébano Tierra", "Oscuros", "Negro profundo con vetas orgánicas bronce oscuro y corte ergonómico.", "Ébano & Bronce", PALETTE_DARK, 4.9),
-  makeCV("R4-CV-006", "Sombra Carmesí", "Oscuros", "Camuflado negro mate con paneles laterales rojo carmesí de alto contraste.", "Negro & Carmesí", PALETTE_RED, 4.9),
-  makeCV("R4-CV-007", "Borgoña Nocturno", "Oscuros", "Degradado táctico desde negro superior hacia vinotinto oscuro granulado.", "Negro & Vinotinto", PALETTE_RED, 4.9),
-  makeCV("R4-CV-008", "Ávila Neblina", "Oscuros", "Degradado diagonal carbón hacia plata clara, ideal para equipos corporativos.", "Carbón & Plata", PALETTE_DARK, 4.9),
+  makeCV("R4-CV-004", "Obsidiana Topo", "Oscuros", "Negro carbón con relieve geométrico topo y hombros en grafito satinado.", "Negro & Grafito", PALETTE_DARK, 5.0),
+  makeCV("R4-CV-005", "Tricolor Sigilo", "Oscuros", "Camo oscuro sobrio con destello tricolor táctico en manga izquierda.", "Negro & Tricolor", PALETTE_DARK, 5.0),
+  makeCV("R4-CV-006", "Ébano Tierra", "Oscuros", "Negro profundo con vetas orgánicas bronce oscuro y corte ergonómico.", "Ébano & Bronce", PALETTE_DARK, 4.9),
+  makeCV("R4-CV-007", "Rayo Ámbar", "Oscuros", "Base negro profundo energizada con destellos tácticos amarillo ámbar.", "Negro & Ámbar", PALETTE_DARK, 5.0),
+  makeCV("R4-CV-008", "Brasa Nocturna", "Oscuros", "Negro mate con partículas incandescentes cobre y rojo fuego en 4K.", "Negro & Brasa", PALETTE_RED, 5.0),
+  makeCV("R4-CV-009", "Patria Vinotinto", "Oscuros", "Borgoña oscuro táctico con banda tricolor vibrante en manga izquierda.", "Vinotinto & Tricolor", PALETTE_RED, 5.0),
+  makeCV("R4-CV-010", "Sombra Carmesí", "Oscuros", "Camuflado negro mate con paneles laterales rojo carmesí de alto contraste.", "Negro & Carmesí", PALETTE_RED, 4.9),
+  makeCV("R4-CV-011", "Borgoña Nocturno", "Oscuros", "Degradado táctico desde negro superior hacia vinotinto oscuro granulado.", "Negro & Vinotinto", PALETTE_RED, 4.9),
+  makeCV("R4-CV-012", "Cobalto Sombra", "Oscuros", "Negro mate atravesado por diagonales azul zafiro nocturno de precisión.", "Negro & Zafiro", PALETTE_BLUE, 4.9),
+  makeCV("R4-CV-013", "Escuadrón Acero", "Oscuros", "Negro y plata con gráfica aeronáutica táctica de alto impacto visual.", "Negro & Plata", PALETTE_DARK, 5.0),
+  makeCV("R4-CV-014", "Ávila Neblina", "Oscuros", "Degradado diagonal carbón hacia plata clara, ideal para equipos corporativos.", "Carbón & Plata", PALETTE_DARK, 4.9),
 
-  // === 2. AZULES ===
-  makeCV("R4-CV-009", "Atlántico Profundo", "Azules", "Azul marino oscuro con trazos vectoriales tono sobre tono y capucha técnica.", "Azul Naval", PALETTE_BLUE, 4.9),
-  makeCV("R4-CV-010", "Costa Naval Pro", "Azules", "Sublimado pixelado digital en azul rey y marino con protección cortaviento.", "Azul Naval", PALETTE_BLUE, 5.0),
-  makeCV("R4-CV-011", "Horizonte Celeste", "Azules", "Azul marino con haz diagonal eléctrico hacia celeste ártico ultraligero.", "Azul & Celeste", PALETTE_BLUE, 4.9),
-  makeCV("R4-CV-012", "Patria Impulso", "Azules", "Azul rey profundo atravesado por pinceladas dinámicas en tonos tricolor.", "Azul & Tricolor", PALETTE_BLUE, 5.0),
-  makeCV("R4-CV-013", "Estrellas Soberanas", "Azules", "Edición especial en azul real con arco de 8 estrellas y destello tricolor.", "Azul Soberano", PALETTE_BLUE, 5.0),
+  // === 2. AZULES (9) ===
+  makeCV("R4-CV-015", "Atlántico Profundo", "Azules", "Azul marino oscuro con trazos vectoriales tono sobre tono y capucha técnica.", "Azul Naval", PALETTE_BLUE, 4.9),
+  makeCV("R4-CV-016", "Zafiro Topográfico", "Azules", "Azul marino profundo con curvas topográficas sutiles en sublimación 4K.", "Azul Naval", PALETTE_BLUE, 4.9),
+  makeCV("R4-CV-017", "Relámpago Naval", "Azules", "Azul marino intenso con destellos diagonales en celeste eléctrico.", "Azul & Celeste", PALETTE_BLUE, 5.0),
+  makeCV("R4-CV-018", "Acero Atlántico", "Azules", "Azul petróleo y celeste ártico en trama digital pixelada de alta precisión.", "Azul Petróleo", PALETTE_BLUE, 4.9),
+  makeCV("R4-CV-019", "Costa Naval Pro", "Azules", "Sublimado pixelado digital en azul rey y marino con protección cortaviento.", "Azul Naval", PALETTE_BLUE, 5.0),
+  makeCV("R4-CV-020", "Cobalto Eléctrico", "Azules", "Azul rey vibrante con cortes geométricos profundos de alto dinamismo.", "Azul Cobalto", PALETTE_BLUE, 5.0),
+  makeCV("R4-CV-021", "Horizonte Celeste", "Azules", "Azul marino con haz diagonal eléctrico hacia celeste ártico ultraligero.", "Azul & Celeste", PALETTE_BLUE, 4.9),
+  makeCV("R4-CV-022", "Patria Impulso", "Azules", "Azul rey profundo atravesado por pinceladas dinámicas en tonos tricolor.", "Azul & Tricolor", PALETTE_BLUE, 5.0),
+  makeCV("R4-CV-023", "Estrellas Soberanas", "Azules", "Edición especial en azul real con arco de 8 estrellas y destello tricolor.", "Azul Soberano", PALETTE_BLUE, 5.0),
 
-  // === 3. VERDES ===
-  makeCV("R4-CV-014", "Selva Nocturna", "Verdes", "Camuflado bosque profundo en verde oscuro y negro para terreno exigente.", "Verde Selva", PALETTE_GREEN, 5.0),
-  makeCV("R4-CV-015", "Tepuy Sombrío", "Verdes", "Degradado negro táctico hacia verde musgo militar con costuras reforzadas.", "Verde Musgo", PALETTE_GREEN, 4.9),
-  makeCV("R4-CV-016", "Amazonas Élite", "Verdes", "Camuflado táctico selva en verde oliva y carbón resistente al roce y lavados.", "Verde Selva", PALETTE_GREEN, 4.9),
-  makeCV("R4-CV-017", "Orinoco Digital", "Verdes", "Trama digital en oliva, musgo y tierra seca de secado rápido.", "Oliva Digital", PALETTE_GREEN, 4.9),
-  makeCV("R4-CV-018", "Salvia Diagonal", "Verdes", "Verde salvia claro con franja diagonal negra y línea reflectiva sutil.", "Verde Salvia", PALETTE_GREEN, 4.8),
+  // === 3. VERDES (9) ===
+  makeCV("R4-CV-024", "Topografía Selva", "Verdes", "Verde bosque profundo con líneas topográficas militares tono sobre tono.", "Verde Selva", PALETTE_GREEN, 5.0),
+  makeCV("R4-CV-025", "Selva Nocturna", "Verdes", "Camuflado bosque profundo en verde oscuro y negro para terreno exigente.", "Verde Selva", PALETTE_GREEN, 5.0),
+  makeCV("R4-CV-026", "Jaguar Bosque", "Verdes", "Camuflado táctico de selva en verde musgo, oliva intenso y carbón.", "Verde Selva", PALETTE_GREEN, 4.9),
+  makeCV("R4-CV-027", "Tepuy Sombrío", "Verdes", "Degradado negro táctico hacia verde musgo militar con costuras reforzadas.", "Verde Musgo", PALETTE_GREEN, 4.9),
+  makeCV("R4-CV-028", "Amazonas Élite", "Verdes", "Camuflado táctico selva en verde oliva y carbón resistente al roce y lavados.", "Verde Selva", PALETTE_GREEN, 4.9),
+  makeCV("R4-CV-029", "Orinoco Digital", "Verdes", "Trama digital en oliva, musgo y tierra seca de secado rápido.", "Oliva Digital", PALETTE_GREEN, 4.9),
+  makeCV("R4-CV-030", "Delta Camo", "Verdes", "Camuflado digital selva-tierra en oliva, marrón táctico y arena.", "Oliva & Tierra", PALETTE_GREEN, 5.0),
+  makeCV("R4-CV-031", "Tierra Olivo", "Verdes", "Verde oliva seco y piedra con trazos angulares de estilo táctico moderno.", "Oliva & Piedra", PALETTE_GREEN, 4.9),
+  makeCV("R4-CV-032", "Salvia Diagonal", "Verdes", "Verde salvia claro con franja diagonal negra y línea reflectiva sutil.", "Verde Salvia", PALETTE_GREEN, 4.8),
 
-  // === 4. CLAROS / ARENA & COLORES FUERTES ===
-  makeCV("R4-CV-019", "Sierra Nevada", "Claros", "Blanco ártico con trama angular gris hielo y cierre frontal contrastado.", "Blanco Ártico", PALETTE_LIGHT, 4.9),
-  makeCV("R4-CV-020", "Arena Blindada", "Claros", "Camuflado digital desierto en tonos arena y coyote para jornadas al aire libre.", "Arena Desierto", PALETTE_LIGHT, 5.0),
-  makeCV("R4-CV-021", "Volcán Carbón", "Fuertes", "Base negro mate atravesada por fractales rojo rubí de alto impacto.", "Negro & Rubí", PALETTE_RED, 4.9),
-  makeCV("R4-CV-022", "Furia Escarlata", "Fuertes", "Hombros negros fundidos sobre torso rojo escarlata texturizado 4K.", "Escarlata & Negro", PALETTE_RED, 4.9),
-  makeCV("R4-CV-023", "Vinotinto Táctico", "Fuertes", "Camuflado angular en vinotinto institucional y rojo profundo mate.", "Vinotinto", PALETTE_RED, 5.0),
-  makeCV("R4-CV-024", "Pulso Circuito", "Fuertes", "Diseño asimétrico negro y rojo vivo con gráfica cibernética de precisión.", "Rojo & Negro", PALETTE_RED, 4.9),
-  makeCV("R4-CV-025", "Fuego Vector", "Fuertes", "Rojo vibrante integral con cortes geométricos oscuros de alto impacto visual.", "Rojo Intenso", PALETTE_RED, 5.0),
+  // === 4. CLAROS / ARENA & COLORES FUERTES (8) ===
+  makeCV("R4-CV-033", "Sierra Nevada", "Claros", "Blanco ártico con trama angular gris hielo y cierre frontal contrastado.", "Blanco Ártico", PALETTE_LIGHT, 4.9),
+  makeCV("R4-CV-034", "Arena Blindada", "Claros", "Camuflado digital desierto en tonos arena y coyote para jornadas al aire libre.", "Arena Desierto", PALETTE_LIGHT, 5.0),
+  makeCV("R4-CV-035", "Volcán Carbón", "Fuertes", "Base negro mate atravesada por fractales rojo rubí de alto impacto.", "Negro & Rubí", PALETTE_RED, 4.9),
+  makeCV("R4-CV-036", "Rubí Halftone", "Fuertes", "Hombros negros fundidos sobre rojo carmesí con trama halftone de precisión.", "Carmesí & Negro", PALETTE_RED, 5.0),
+  makeCV("R4-CV-037", "Furia Escarlata", "Fuertes", "Hombros negros fundidos sobre torso rojo escarlata texturizado 4K.", "Escarlata & Negro", PALETTE_RED, 4.9),
+  makeCV("R4-CV-038", "Vinotinto Táctico", "Fuertes", "Camuflado angular en vinotinto institucional y rojo profundo mate.", "Vinotinto", PALETTE_RED, 5.0),
+  makeCV("R4-CV-039", "Pulso Circuito", "Fuertes", "Diseño asimétrico negro y rojo vivo con gráfica cibernética de precisión.", "Rojo & Negro", PALETTE_RED, 4.9),
+  makeCV("R4-CV-040", "Fuego Vector", "Fuertes", "Rojo vibrante integral con cortes geométricos oscuros de alto impacto visual.", "Rojo Intenso", PALETTE_RED, 5.0),
 ];
 
-/** Chaquetas Cuello Mao y Cuello Presentación (listas con estructura idéntica para añadir fotos luego) */
+/** Chaquetas Cuello Mao y Cuello Presentación ($69,99 BCV, listas para sumar fotos luego) */
 export const CHAQUETAS_OTRAS: CatalogProduct[] = [
   {
     id: "r4-cm-001",
@@ -309,8 +324,8 @@ export const CHAQUETAS_OTRAS: CatalogProduct[] = [
     name: "Cuello Mao Táctico",
     category: "Cuello Mao",
     subType: "cuello-mao",
-    description: "Chaqueta sin capucha con cuello mao estructurado, sublimación integral 4K y bolsillos ocultos.",
-    price: 55.99,
+    description: "Chaqueta limpia con cuello mao estructurado, sublimación integral 4K y bolsillos ocultos.",
+    price: 69.99,
     rating: 4.9,
     sizes: [...ADULT_SIZES],
     frontImage: null,
@@ -327,7 +342,7 @@ export const CHAQUETAS_OTRAS: CatalogProduct[] = [
     category: "Cuello Mao",
     subType: "cuello-mao",
     description: "Corte ejecutivo y deportivo en tela micro-ripstop ideal para delegaciones y unidades.",
-    price: 55.99,
+    price: 69.99,
     rating: 4.9,
     sizes: [...ADULT_SIZES],
     frontImage: null,
@@ -344,7 +359,7 @@ export const CHAQUETAS_OTRAS: CatalogProduct[] = [
     category: "Cuello Mao",
     subType: "cuello-mao",
     description: "Cierre completo reforzado con cuello alto limpio para lucir insignias y bordados.",
-    price: 55.99,
+    price: 69.99,
     rating: 5.0,
     sizes: [...ADULT_SIZES],
     frontImage: null,
@@ -361,7 +376,7 @@ export const CHAQUETAS_OTRAS: CatalogProduct[] = [
     category: "Cuello Mao",
     subType: "cuello-mao",
     description: "Acabado sobrio en tonos vinotinto y carbón listo para personalización integral.",
-    price: 55.99,
+    price: 69.99,
     rating: 4.9,
     sizes: [...ADULT_SIZES],
     frontImage: null,
@@ -378,7 +393,7 @@ export const CHAQUETAS_OTRAS: CatalogProduct[] = [
     category: "Cuello Presentación",
     subType: "cuello-presentacion",
     description: "Chaqueta de presentación con cuello doblado clásico para actos, viajes y representación.",
-    price: 55.99,
+    price: 69.99,
     rating: 5.0,
     sizes: [...ADULT_SIZES],
     frontImage: null,
@@ -395,7 +410,7 @@ export const CHAQUETAS_OTRAS: CatalogProduct[] = [
     category: "Cuello Presentación",
     subType: "cuello-presentacion",
     description: "Silueta limpia en azul marino de alta presencia con tejido transpirable premium.",
-    price: 55.99,
+    price: 69.99,
     rating: 4.9,
     sizes: [...ADULT_SIZES],
     frontImage: null,
@@ -412,7 +427,7 @@ export const CHAQUETAS_OTRAS: CatalogProduct[] = [
     category: "Cuello Presentación",
     subType: "cuello-presentacion",
     description: "Diseñada para delegaciones deportivas militares con ajuste ligero y secado rápido.",
-    price: 55.99,
+    price: 69.99,
     rating: 5.0,
     sizes: [...ADULT_SIZES],
     frontImage: null,
@@ -429,7 +444,7 @@ export const CHAQUETAS_OTRAS: CatalogProduct[] = [
     category: "Cuello Presentación",
     subType: "cuello-presentacion",
     description: "Estética impecable para empresas e instituciones con personalización en 5 zonas.",
-    price: 55.99,
+    price: 69.99,
     rating: 4.9,
     sizes: [...ADULT_SIZES],
     frontImage: null,
@@ -441,7 +456,7 @@ export const CHAQUETAS_OTRAS: CatalogProduct[] = [
   },
 ];
 
-/** Calzado Deportivo A1WIN ($45,99) con las 4 variantes de color dentro de la misma cápsula */
+/** Calzado Deportivo A1WIN ($69,99 tachado → $55,00 BCV) con las 3 combinaciones oficiales en la misma cápsula */
 export interface SneakerVariant {
   id: string;
   code: string;
@@ -458,7 +473,8 @@ export const CALZADO_A1WIN = {
   id: "a1win-pro",
   name: "Calzado A1WIN Pro",
   description: "Tejido knit ultraligero transpirable, suela ergonómica antideslizante y confort diario o deportivo.",
-  price: 45.99,
+  compareAtPrice: 69.99,
+  price: 55.0,
   rating: 4.9,
   sizes: [...SHOE_SIZES],
   variants: [
@@ -491,20 +507,6 @@ export const CALZADO_A1WIN = {
       ],
     },
     {
-      id: "blanco-negra",
-      code: "R4-A1W-BN",
-      label: "Blanco · Suela Negra",
-      shortLabel: "Blanco / Negra",
-      upperHex: "#f1f5f9",
-      soleHex: "#141518",
-      tintHex: "#94a3b8",
-      image: asset("images/calzado/a1win-blanco-suela-negra.webp"),
-      swatches: [
-        { name: "Knit Blanco", hex: "#f4f6f9", code: "A1W-WH" },
-        { name: "Suela Negra", hex: "#141518", code: "SOLE-BK" },
-      ],
-    },
-    {
       id: "azul-blanca",
       code: "R4-A1W-AB",
       label: "Azul · Suela Blanca",
@@ -521,7 +523,7 @@ export const CALZADO_A1WIN = {
   ] as SneakerVariant[],
 };
 
-/** Franelas RangoT4 ($24,99 · sin foto, listas para selección de tallas y carrito) */
+/** Franelas RangoT4 ($24,99 BCV · listas para selección de tallas y carrito) */
 export const FRANELAS_CATALOGO: CatalogProduct[] = [
   // Manga Corta
   {
@@ -564,7 +566,7 @@ export const FRANELAS_CATALOGO: CatalogProduct[] = [
     name: "Franela Comando Selva",
     category: "Manga Corta",
     subType: "manga-corta",
-    description: "Confección ligera anti-roce para entrenamiento militar y actividades al aire libre.",
+    description: "Confección ligera y suave para entrenamiento militar y actividades al aire libre.",
     price: 24.99,
     rating: 5.0,
     sizes: [...ADULT_SIZES],
@@ -581,7 +583,7 @@ export const FRANELAS_CATALOGO: CatalogProduct[] = [
     name: "Franela Deporte Vinotinto",
     category: "Manga Corta",
     subType: "manga-corta",
-    description: "Color vivo que no se destiñe con el sol ni el lavado frecuente.",
+    description: "Color vivo y duradero que mantiene su intensidad bajo el sol y cada lavado.",
     price: 24.99,
     rating: 4.9,
     sizes: [...ADULT_SIZES],

@@ -350,7 +350,7 @@ export function CleoOrder() {
                   <CleoDotOrb size={108} thinking={false} paused={!visible} />
                 </div>
                 <h3 className="max-w-sm text-[clamp(1.45rem,2.4vw,2rem)] font-bold leading-[1.12] tracking-[-0.03em] text-white">
-                  ¿No sabes cuál es tu talla ideal?
+                  ¿Quieres descubrir tu talla ideal?
                 </h3>
                 <p className="mt-2 text-sm font-medium text-neutral-400">C.L.E.O. te ayuda…</p>
 

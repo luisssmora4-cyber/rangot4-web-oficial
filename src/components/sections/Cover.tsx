@@ -38,7 +38,8 @@ export function Cover() {
       <FluidType
         lines={["RANGOT4"]}
         logoSvg={{ viewBox: RANGOT4_LOGO_VIEWBOX, path: RANGOT4_LOGO_PATH, widthRatio: 0.78 }}
-        outline="rgba(255,255,255,0.9)"
+        colors={["#091c06", "#c5ff33", "#1b4d0e", "#e8ff99"]}
+        outline="rgba(235,255,195,0.92)"
         paused={covered}
         className="h-full w-full"
       />

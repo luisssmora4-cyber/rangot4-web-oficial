@@ -1,16 +1,16 @@
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, MessageCircle } from "lucide-react";
 import HalftoneWordmarkFooter from "@/components/ui/halftone-wordmark-footer";
 import { ThinkingOrb } from "@/components/ui/thinking-orbs";
 import { GlowButton } from "@/components/ui/glow-button";
 import { Typed, mdSegs } from "@/components/site/Typed";
 import { RANGOT4_LOGO_PATH, RANGOT4_LOGO_VIEWBOX } from "@/data/rangot4LogoPath";
-import { SITE, waLink } from "@/data/site";
+import { SITE, waBigOrderLink, waLink } from "@/data/site";
 import { useInView, useVisible } from "@/hooks/useInView";
 
 const NEON: [string, string] = ["#c5ff33", "#39ff14"];
 
-/** 9 · Última página / Footer: CTA principal + columnas editoriales + logo gigante RangoT4
- *  con efecto halftone-wordmark-footer en verde fluorescente (#c5ff33) interactivo al puntero y clic. */
+/** 9 · Última página / Footer: CTA principal + columnas editoriales + recordatorio directo WhatsApp pedidos grandes
+ *  + logo gigante RangoT4 con efecto halftone-wordmark-footer en verde fluorescente (#c5ff33). */
 export function Footer() {
   const [ref, seen] = useInView<HTMLDivElement>(0.15);
   const visible = useVisible(ref);
@@ -67,7 +67,7 @@ export function Footer() {
             </div>
           </div>
 
-          {/* 3 Columnas editoriales estilo PDF Página 9 */}
+          {/* 3 Columnas editoriales + Recordatorio directo WhatsApp para cotizaciones grandes */}
           <div className="grid grid-cols-1 gap-8 border-t border-white/12 pt-8 text-sm sm:grid-cols-3">
             <div>
               <h3 className="text-[11px] font-semibold uppercase tracking-[0.24em] text-white/40">Explorar</h3>
@@ -95,7 +95,9 @@ export function Footer() {
             </div>
 
             <div>
-              <h3 className="text-[11px] font-semibold uppercase tracking-[0.24em] text-white/40">Contacto</h3>
+              <h3 className="text-[11px] font-semibold uppercase tracking-[0.24em] text-white/40">
+                Contacto y Cotizaciones Grandes
+              </h3>
               <ul className="mt-3 space-y-2 text-[13.5px] text-white/75">
                 <li>
                   <a
@@ -110,8 +112,17 @@ export function Footer() {
                 <li>
                   <span className="text-white/75">Instagram {SITE.instagram}</span>
                 </li>
-                <li className="text-white/50">Hecho 100% en Venezuela</li>
+                <li className="text-white/55">Hecho 100% en Venezuela</li>
               </ul>
+              <a
+                href={waBigOrderLink("Te escribo desde el cierre de rangot4.com.")}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-3.5 inline-flex items-center gap-2 rounded-full border border-[#c5ff33]/55 bg-[#c5ff33]/12 px-4 py-2 text-xs font-semibold text-[#c5ff33] backdrop-blur transition hover:bg-[#c5ff33] hover:text-black"
+              >
+                <MessageCircle className="size-3.5" />
+                <span>¿Pedido grande? Cotiza directo por WhatsApp →</span>
+              </a>
             </div>
 
             <div>

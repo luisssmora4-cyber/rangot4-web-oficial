@@ -179,21 +179,21 @@ void main() {
     // Dark where you look straight through the glass, brighter towards its edges.
     float fres = pow(1.0 - n.z, 1.2);
     col *= 0.42 + fres * 2.2;
-    // The glass itself: a dark gunmetal body wherever the trail is thick, so the letter reads as solid glass even
-    // between the streaks of light.
-    col += vec3(0.13, 0.15, 0.18) * body * (0.7 + fres) * (1.0 - min(1.0, max(col.r, max(col.g, col.b))));
-    // A thin colour fringe where the trail is thin and fast, kept faint so it never turns into a rainbow.
-    col += sin(vec3(vel.x + vel.y) * 40.0 + vec3(0.0, 2.0, 4.0) * 0.5 + bn * 0.6) * (1.0 - smoothstep(-0.9, 0.4, weight)) * max(abs(vel.x), abs(vel.y)) * 0.6;
+    // The glass itself: a deep obsidian-emerald body wherever the trail is thick, so the logo reads as dark liquid glass.
+    col += vec3(0.06, 0.13, 0.04) * body * (0.7 + fres) * (1.0 - min(1.0, max(col.r, max(col.g, col.b))));
+    // Subtle neon-lime shimmer along fast edges (pure green-lime spectrum, no red/blue rainbow).
+    col += vec3(0.77, 1.0, 0.2) * (0.5 + 0.5 * sin((vel.x + vel.y) * 28.0 + bn * 0.6)) * (1.0 - smoothstep(-0.9, 0.4, weight)) * max(abs(vel.x), abs(vel.y)) * 0.42;
     float spec = pow(max(dot(n, normalize(vec3(-0.45, 0.6, 0.9))), 0.0), 28.0);
-    col += vec3(1.0, 0.98, 0.95) * spec * 1.0 * body;
+    col += vec3(0.95, 1.0, 0.86) * spec * 1.05 * body;
     col = max(col, 0.0);
-    // The bevel: the letter outlines seen through the same lens, each channel bent a different amount, so the edges
-    // under the glass catch a bright rim with red and blue fringes.
-    // Kept to a few pixels, so the rim stays on the real edge, and fading with the trail.
+    // The bevel: the letter outlines catch a clean neon-lime/white rim under the liquid glass.
     vec2 rq = vUv - n.xy * uMaskTexel * 3.0;
     vec2 rd = (n.xy * 2.0 + normalize(vel + 1e-5) * 1.5) * uMaskTexel * (0.5 + uDisp * 10.0) * mix(0.3, 1.0, body);
-    vec3 rgbRim = vec3(edgeAt(rq + rd), edgeAt(rq), edgeAt(rq - rd));
-    rim = mix(vec3(dot(rgbRim, vec3(0.333))), rgbRim, 0.6) * smoothstep(0.03, 0.3, weight) * (0.5 + fres);
+    float eA = edgeAt(rq + rd);
+    float eB = edgeAt(rq);
+    float eC = edgeAt(rq - rd);
+    vec3 rgbRim = vec3(eA * 0.82 + eB * 0.18, max(eA, max(eB, eC)), eC * 0.35 + eB * 0.22);
+    rim = mix(vec3(dot(rgbRim, vec3(0.333))), rgbRim, 0.72) * smoothstep(0.03, 0.3, weight) * (0.5 + fres);
     // Inside the letters the glass shows in full; outside it's a dark, tinted smoke (the same light, mostly drained of
     // colour) that thins out towards its edges.
     float show = mix(spill * smoothstep(0.02, 0.45, weight), 1.0, inside);

@@ -5,7 +5,7 @@ import { useCart } from "@/context/CartContext";
 import { MAX_ORDER_QTY } from "@/data/catalog";
 
 function fmtUSD(v: number) {
-  return `$${v.toFixed(2).replace(".", ",")}`;
+  return `$${v.toFixed(2).replace(".", ",")} BCV`;
 }
 
 /** Pestaña lateral del carrito agrupada por modelo:
@@ -74,8 +74,8 @@ export function CartDrawer() {
                 {groupedItems.length === 0 ? (
                   <div className="grid h-full min-h-[240px] place-items-center text-center">
                     <div>
-                      <p className="text-sm font-medium text-neutral-500">Tu carrito está vacío</p>
-                      <p className="mt-1 text-xs text-neutral-400">
+                      <p className="text-sm font-semibold text-neutral-700">Tu carrito está listo para armar tu pedido</p>
+                      <p className="mt-1 text-xs text-neutral-500">
                         Explora los modelos o texturas exclusivas y selecciona tus tallas.
                       </p>
                     </div>

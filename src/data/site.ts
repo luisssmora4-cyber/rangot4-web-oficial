@@ -2,11 +2,18 @@
 export const SITE = {
   whatsapp: "584241218813",
   whatsappLabel: "+58 424-1218813",
-  // TODO: confirmar el usuario real de Instagram antes de publicar
+  // Número de Juan para pedidos grandes y cotizaciones corporativas (actualizar aquí si cambia)
+  whatsappJuan: "584241218813",
   instagram: "@rangot4",
 };
 
 export const waLink = (msg: string) => `https://wa.me/${SITE.whatsapp}?text=${encodeURIComponent(msg)}`;
+export const waBigOrderLink = (extra?: string) =>
+  `https://wa.me/${SITE.whatsappJuan}?text=${encodeURIComponent(
+    extra
+      ? `Hola Juan (RangoT4), quiero cotizar un pedido grande / corporativo. ${extra}`
+      : "Hola Juan (RangoT4), quiero solicitar una cotización para un pedido grande / corporativo.",
+  )}`;
 
 /** Logos de clientes de prueba (carpeta 09_LOGOS_CLIENTES de Drive) */
 export const CLIENTES: { file: string; name: string; h: number }[] = [

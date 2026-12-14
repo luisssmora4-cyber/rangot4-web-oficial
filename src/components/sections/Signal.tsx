@@ -7,7 +7,7 @@ import { ThinkingOrb } from "@/components/ui/thinking-orbs";
 import { GlowButton } from "@/components/ui/glow-button";
 import { Typed, chunkPhrase, mdSegs } from "@/components/site/Typed";
 import { SENALES } from "@/data/quotes";
-import { renderRecap } from "@/lib/recap";
+import { RECAP_TEMPLATES, renderRecap } from "@/lib/recap";
 import { useInView } from "@/hooks/useInView";
 
 type Phase = "idle" | "searching" | "typing" | "done";
@@ -31,9 +31,9 @@ function pickPhrase(avoid?: string) {
   return p;
 }
 
-// Primera visita: la frase del diseño de referencia con sus negritas exactas
+// Primera visita: frase de referencia en lenguaje 100% positivo
 const REF_PHRASE = SENALES[0];
-const REF_MD = "**La gloria** está en quien ve **al que no puede y lo ayuda** a convertirse **en mejor.**";
+const REF_MD = "**La gloria** está en quien ve **al que está empezando y lo impulsa** a convertirse **en su mejor versión.**";
 
 /** 2 · Interfaz de mensaje motivacional */
 export function Signal() {
@@ -53,7 +53,7 @@ export function Signal() {
   });
   const [phrase, setPhrase] = useState(initial.phrase);
   const [first, setFirst] = useState(initial.isRef);
-  const [recap, setRecap] = useState<{ url: string; blob: Blob } | null>(null);
+  const [recap, setRecap] = useState<{ url: string; blob: Blob; styleIdx: number } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const run = useCallback(() => {
@@ -71,14 +71,23 @@ export function Signal() {
     run();
   };
 
-  const makeRecap = async () => {
+  const buildRecapVariant = async (styleIdx: number) => {
     setBusy(true);
     try {
-      const blob = await renderRecap(phrase, first ? mdSegs(REF_MD) : undefined);
-      setRecap({ blob, url: URL.createObjectURL(blob) });
+      const blob = await renderRecap(phrase, first ? mdSegs(REF_MD) : undefined, styleIdx);
+      const nextUrl = URL.createObjectURL(blob);
+      setRecap((prev) => {
+        if (prev) URL.revokeObjectURL(prev.url);
+        return { blob, url: nextUrl, styleIdx };
+      });
     } finally {
       setBusy(false);
     }
+  };
+
+  const makeRecap = async () => {
+    const startIdx = Math.floor(Math.random() * RECAP_TEMPLATES.length);
+    await buildRecapVariant(startIdx);
   };
 
   const closeRecap = () => {
@@ -86,8 +95,9 @@ export function Signal() {
     setRecap(null);
   };
 
-  const file = () => new File([recap!.blob], "rangot4-senal.png", { type: "image/png" });
-  const canShare = typeof navigator !== "undefined" && "canShare" in navigator && recap && navigator.canShare?.({ files: [file()] });
+  const file = () => new File([recap!.blob], `rangot4-recap-0${(recap?.styleIdx ?? 0) + 1}.png`, { type: "image/png" });
+  const canShare =
+    typeof navigator !== "undefined" && "canShare" in navigator && recap && navigator.canShare?.({ files: [file()] });
 
   const segs = first ? mdSegs(REF_MD) : chunkPhrase(phrase);
   const searching = phase === "searching";
@@ -189,57 +199,92 @@ export function Signal() {
       </div>
 
       {createPortal(
-      <AnimatePresence>
-        {recap && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Tu recap"
-            onClick={closeRecap}
-          >
+        <AnimatePresence>
+          {recap && (
             <motion.div
-              initial={{ scale: 0.94, y: 20 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.96, opacity: 0 }}
-              onClick={(e) => e.stopPropagation()}
-              className="flex max-h-full flex-col items-center gap-4"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="fixed inset-0 z-[70] flex items-center justify-center bg-black/85 p-3 backdrop-blur-md sm:p-4"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Tu recap RangoT4"
+              onClick={closeRecap}
             >
-              <img src={recap.url} alt="Recap vertical con tu frase" className="max-h-[72svh] w-auto rounded-2xl border border-white/10 shadow-2xl" />
-              <div className="flex flex-wrap items-center justify-center gap-3">
-                <a
-                  href={recap.url}
-                  download="rangot4-senal.png"
-                  className="inline-flex h-11 items-center gap-2 rounded-full bg-[#c5ff33] px-5 text-[15px] font-semibold text-black transition hover:brightness-95"
-                >
-                  <Download className="size-4" /> Descargar PNG
-                </a>
-                {canShare && (
+              <motion.div
+                initial={{ scale: 0.94, y: 20 }}
+                animate={{ scale: 1, y: 0 }}
+                exit={{ scale: 0.96, opacity: 0 }}
+                onClick={(e) => e.stopPropagation()}
+                className="flex max-h-[95svh] w-full max-w-md flex-col items-center gap-3 overflow-y-auto py-1"
+              >
+                <img
+                  src={recap.url}
+                  alt={`Recap vertical RangoT4 · ${RECAP_TEMPLATES[recap.styleIdx]?.name}`}
+                  className="max-h-[62svh] w-auto rounded-2xl border border-[#c5ff33]/30 shadow-[0_20px_60px_rgba(0,0,0,0.75)]"
+                />
+
+                {/* Selector de los 9 diseños en negro + verde fluorescente */}
+                <div className="flex flex-col items-center gap-1.5">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#c5ff33]">
+                    Estilo {recap.styleIdx + 1}/9 · {RECAP_TEMPLATES[recap.styleIdx]?.name}
+                  </span>
+                  <div className="flex flex-wrap items-center justify-center gap-1.5">
+                    {RECAP_TEMPLATES.map((tpl) => {
+                      const active = recap.styleIdx === tpl.id;
+                      return (
+                        <button
+                          key={tpl.id}
+                          type="button"
+                          disabled={busy}
+                          onClick={() => buildRecapVariant(tpl.id)}
+                          title={tpl.name}
+                          className={`grid size-8 place-items-center rounded-full border text-xs font-bold transition ${
+                            active
+                              ? "border-[#c5ff33] bg-[#c5ff33] text-black shadow-[0_0_16px_rgba(197,255,51,0.45)]"
+                              : "border-white/20 bg-white/[0.06] text-white/75 hover:border-[#c5ff33]/70 hover:text-white"
+                          }`}
+                        >
+                          {tpl.id + 1}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  <a
+                    href={recap.url}
+                    download={`rangot4-recap-0${recap.styleIdx + 1}.png`}
+                    className="inline-flex h-11 items-center gap-2 rounded-full bg-[#c5ff33] px-5 text-[14.5px] font-semibold text-black transition hover:brightness-95"
+                  >
+                    <Download className="size-4" /> Descargar PNG
+                  </a>
+                  {canShare && (
+                    <button
+                      type="button"
+                      onClick={() => navigator.share({ files: [file()], title: "RangoT4" }).catch(() => {})}
+                      className="inline-flex h-11 items-center gap-2 rounded-full border border-white/25 px-5 text-[14.5px] font-medium text-white transition hover:bg-white/10"
+                    >
+                      <Share2 className="size-4" /> Compartir
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => navigator.share({ files: [file()], title: "RangoT4" }).catch(() => {})}
-                    className="inline-flex h-11 items-center gap-2 rounded-full border border-white/25 px-5 text-[15px] font-medium text-white transition hover:bg-white/10"
+                    onClick={closeRecap}
+                    aria-label="Cerrar"
+                    className="grid size-11 place-items-center rounded-full border border-white/25 text-white transition hover:bg-white/10"
                   >
-                    <Share2 className="size-4" /> Compartir
+                    <X className="size-4" />
                   </button>
-                )}
-                <button
-                  type="button"
-                  onClick={closeRecap}
-                  aria-label="Cerrar"
-                  className="grid size-11 place-items-center rounded-full border border-white/25 text-white transition hover:bg-white/10"
-                >
-                  <X className="size-4" />
-                </button>
-              </div>
-              <p className="text-xs text-white/50">Formato vertical 1080×1920 · listo para estados de WhatsApp e Instagram</p>
+                </div>
+                <p className="text-center text-[11px] text-white/50">
+                  9 diseños exclusivos 1080×1920 con fecha del día · listos para WhatsApp e Instagram
+                </p>
+              </motion.div>
             </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>,
+          )}
+        </AnimatePresence>,
         document.body,
       )}
     </section>

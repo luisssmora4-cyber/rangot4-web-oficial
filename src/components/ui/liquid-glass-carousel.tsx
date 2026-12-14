@@ -464,7 +464,8 @@ function createCarousel(
         tex.magFilter = THREE.LinearFilter;
         tex.generateMipmaps = true;
         tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-        tex.colorSpace = THREE.SRGBColorSpace;
+        // Mantener el espacio de color original sin doble conversión gamma en el render-target del lente líquido
+        tex.colorSpace = THREE.NoColorSpace;
         if (!s.locked && tex.image) {
           s.aspect = tex.image.width / tex.image.height;
         }

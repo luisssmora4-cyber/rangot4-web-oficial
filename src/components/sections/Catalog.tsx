@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { gsap } from "gsap";
-import { ChevronLeft, ChevronRight, Minus, Plus, Shirt, ShoppingCart } from "lucide-react";
+import { ChevronLeft, ChevronRight, MessageCircle, Minus, Plus, Shirt, ShoppingCart } from "lucide-react";
 import {
   ADULT_SIZES,
   CALZADO_A1WIN,
@@ -15,6 +15,7 @@ import {
   type ShirtSubType,
 } from "@/data/catalog";
 import { RANGOT4_LOGO_PATH, RANGOT4_LOGO_VIEWBOX } from "@/data/rangot4LogoPath";
+import { waBigOrderLink } from "@/data/site";
 import { StarButton } from "@/components/ui/star-button";
 import { Typed, mdSegs } from "@/components/site/Typed";
 import { useCart } from "@/context/CartContext";
@@ -25,7 +26,7 @@ const VIEWS = ["Frente", "Espalda", "Detalle"] as const;
 type MainCategory = "chaquetas" | "calzados" | "franelas";
 
 const JACKET_SUBS: { id: JacketSubType; label: string }[] = [
-  { id: "cortaviento", label: "Cortaviento (25)" },
+  { id: "cortaviento", label: `Cortaviento (${CATALOGO_MODELOS.length})` },
   { id: "cuello-mao", label: "Cuello Mao" },
   { id: "cuello-presentacion", label: "Cuello Presentación" },
 ];
@@ -36,7 +37,7 @@ const SHIRT_SUBS: { id: ShirtSubType; label: string }[] = [
   { id: "sin-manga", label: "Sin manga" },
 ];
 
-function AnimatedPrice({ value, start }: { value: number; start: boolean }) {
+function AnimatedPrice({ value, start, compareAt }: { value: number; start: boolean; compareAt?: number }) {
   const [val, setVal] = useState(0);
   const ran = useRef(false);
 
@@ -68,12 +69,26 @@ function AnimatedPrice({ value, start }: { value: number; start: boolean }) {
 
   return (
     <div
-      className="inline-flex origin-right cursor-default items-baseline font-bold tracking-tight text-neutral-950 transition-transform duration-200 ease-out hover:scale-[1.12]"
-      title="Precio unitario"
+      className="flex origin-right cursor-default flex-col items-end leading-none transition-transform duration-200 ease-out hover:scale-[1.09]"
+      title="Precio unitario a tasa BCV"
     >
-      <span className="mr-1 hidden text-[10.5px] font-medium tracking-tight text-neutral-400 sm:inline">Precio</span>
-      <span className="text-[17px] leading-none tabular-nums sm:text-[22px]">${adjWhole}</span>
-      <span className="text-[10.5px] font-semibold tabular-nums sm:text-xs">,{String(adjCents).padStart(2, "0")}</span>
+      {compareAt && (
+        <span className="mb-0.5 text-[10px] font-semibold text-neutral-400 line-through tabular-nums sm:text-[11px]">
+          ${compareAt.toFixed(2).replace(".", ",")}
+        </span>
+      )}
+      <div className="inline-flex items-baseline font-bold tracking-tight text-neutral-950">
+        {!compareAt && (
+          <span className="mr-1 hidden text-[10px] font-medium tracking-tight text-neutral-400 sm:inline">Precio</span>
+        )}
+        <span className="text-[16px] leading-none tabular-nums sm:text-[21px]">${adjWhole}</span>
+        {!(compareAt && adjCents === 0) && (
+          <span className="text-[10px] font-semibold tabular-nums sm:text-xs">,{String(adjCents).padStart(2, "0")}</span>
+        )}
+        <span className="ml-1 rounded bg-neutral-950 px-1 py-[1.5px] text-[8px] font-bold uppercase tracking-wider text-[#c5ff33] sm:text-[9px]">
+          BCV
+        </span>
+      </div>
     </div>
   );
 }
@@ -624,7 +639,7 @@ function A1WinSneakerCard({
             Detalles
           </span>
         </button>
-        <AnimatedPrice value={CALZADO_A1WIN.price} start={seen} />
+        <AnimatedPrice value={CALZADO_A1WIN.price} compareAt={CALZADO_A1WIN.compareAtPrice} start={seen} />
       </div>
 
       {/* Capa desplegada: nombre, variante, colores interactivos, 5 estrellas, tallas de calzado 36–45, qty y Agregar */}
@@ -847,7 +862,7 @@ export function Catalog() {
           </div>
         </header>
 
-        {/* Selector principal con efecto StarButton verde fluorescente: Chaquetas · Calzados · Franelas */}
+        {/* Selector principal con efecto StarButton verde fluorescente: Chaquetas · Calzados · Franelas + WhatsApp Pedidos Grandes */}
         <div
           onClick={(e) => e.stopPropagation()}
           className="mb-4 flex flex-wrap items-center gap-2.5 sm:gap-3"
@@ -884,6 +899,16 @@ export function Catalog() {
               </StarButton>
             );
           })}
+
+          <a
+            href={waBigOrderLink("Te escribo desde el catálogo de rangot4.com para cotizar al mayor.")}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex h-10 items-center gap-2 rounded-full border border-neutral-950/15 bg-white px-4 text-xs font-bold text-neutral-950 shadow-xs transition hover:border-[#8cc400] hover:bg-[#c5ff33] hover:text-black sm:ml-auto sm:h-11 sm:px-5"
+          >
+            <MessageCircle className="size-3.5 text-neutral-900" />
+            <span>Pedidos grandes · Cotizar por WhatsApp</span>
+          </a>
         </div>
 
         {/* Sub-secciones según categoría activa */}
@@ -911,7 +936,7 @@ export function Catalog() {
             })}
             {jacketSub === "cortaviento" && (
               <span className="ml-auto hidden text-[11px] font-medium text-neutral-500 md:inline">
-                Ordenado por gama: Oscuros → Azules → Verdes → Claros y Fuertes
+                Ordenado por gama: Oscuros → Azules → Verdes → Claros y Fuertes · Precios a tasa BCV
               </span>
             )}
           </div>
@@ -945,7 +970,7 @@ export function Catalog() {
         {mainCat === "calzados" && (
           <div className="mb-7 flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-2 rounded-full border border-black/10 bg-white px-4 py-1.5 text-xs font-semibold text-neutral-800">
-              Línea A1WIN · 4 combinaciones de color en la misma cápsula · Toca los círculos para cambiar color
+              Línea A1WIN · 3 combinaciones oficiales en la misma cápsula · Oferta $55 BCV (antes $69,99)
             </span>
           </div>
         )}

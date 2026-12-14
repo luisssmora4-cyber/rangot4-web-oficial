@@ -2,6 +2,9 @@
   "functions": {
     "api/cleo.js": {
       "maxDuration": 25
+    },
+    "api/sheets.js": {
+      "maxDuration": 20
     }
   }
 }

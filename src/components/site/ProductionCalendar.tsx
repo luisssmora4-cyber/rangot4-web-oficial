@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, Clock, Sparkles } from "lucide-react";
+import { fetchCalendarSchedule } from "@/lib/sheetsApi";
 
-/** Fechas con alta demanda / lotes corporativos ya agendados (listo para sincronizar con Google Sheets en Bloque 3) */
+/** Fechas de respaldo cuando no hay conexión a Google Sheets */
 const HIGH_DEMAND_OFFSETS_BUSINESS_DAYS = [2, 3, 7, 13, 14];
 
 const FIXED_HOLIDAYS = new Set(["01-01", "04-19", "05-01", "06-24", "07-05", "07-24", "10-12", "12-24", "12-25", "12-31"]);
@@ -69,7 +70,7 @@ interface Props {
 
 /** Calendario visual interactivo estilo agenda de citas para elegir Fecha de Inicio y Fecha de Entrega:
  *  - Estándar: 10 días hábiles · Lotes grandes (100+ uds): 15 días hábiles.
- *  - Marca fechas con alta demanda/lote grande reservado con orientación positiva de revisión empresarial. */
+ *  - Sincroniza en tiempo real las fechas de alta demanda y bloqueadas desde Google Sheets (CALENDARIO_OCUPADO). */
 export function ProductionCalendar({ startDate, deliveryDate, orderQty, onChangeStart, onChangeDelivery }: Props) {
   const todayIso = useMemo(() => toISODate(new Date()), []);
   const minStartIso = useMemo(() => nextBusinessDayISO(new Date()), []);
@@ -77,13 +78,39 @@ export function ProductionCalendar({ startDate, deliveryDate, orderQty, onChange
   const requiredDays = isLargeOrder ? 15 : 10;
   const minDeliveryIso = useMemo(() => addBusinessDaysISO(startDate, requiredDays), [startDate, requiredDays]);
 
+  const [sheetSchedule, setSheetSchedule] = useState<{
+    fromSheets: boolean;
+    busy: Set<string>;
+    blocked: Set<string>;
+    reasons: Record<string, string>;
+  } | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    void fetchCalendarSchedule().then((data) => {
+      if (!alive || !data || data.source !== "google-sheets") return;
+      setSheetSchedule({
+        fromSheets: true,
+        busy: new Set(data.busyDates),
+        blocked: new Set(data.blockedDates),
+        reasons: data.reasons,
+      });
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const busyDates = useMemo(() => {
+    if (sheetSchedule?.fromSheets) return sheetSchedule.busy;
     const set = new Set<string>();
     for (const off of HIGH_DEMAND_OFFSETS_BUSINESS_DAYS) {
       set.add(addBusinessDaysISO(minStartIso, off));
     }
     return set;
-  }, [minStartIso]);
+  }, [minStartIso, sheetSchedule]);
+
+  const blockedDates = useMemo(() => sheetSchedule?.blocked ?? new Set<string>(), [sheetSchedule]);
 
   const [picking, setPicking] = useState<"start" | "delivery">("start");
   const initialDate = new Date(`${startDate}T12:00:00`);
@@ -111,8 +138,9 @@ export function ProductionCalendar({ startDate, deliveryDate, orderQty, onChange
   };
 
   const handleSelectDay = (iso: string) => {
-    if (!isBusinessDayISO(iso)) return;
+    if (!isBusinessDayISO(iso) || blockedDates.has(iso)) return;
     const isBusy = busyDates.has(iso);
+    const customReason = sheetSchedule?.reasons[iso];
 
     if (picking === "start") {
       if (iso < minStartIso) return;
@@ -121,7 +149,7 @@ export function ProductionCalendar({ startDate, deliveryDate, orderQty, onChange
       if (deliveryDate < nextMinDel) onChangeDelivery(nextMinDel);
       if (isBusy) {
         setAdvisory(
-          "Esta fecha tiene alta demanda de producción. Si resulta posible realizar tu pedido en esta fecha seleccionada te lo confirmaremos de inmediato; por los momentos te recomendamos elegir otra fecha disponible para agilizar tu entrega.",
+          `${customReason ? `${customReason}. ` : ""}Esta fecha tiene alta demanda de producción. Si resulta posible realizar tu pedido en esta fecha seleccionada te lo confirmaremos de inmediato; por los momentos te recomendamos elegir otra fecha disponible para agilizar tu entrega.`,
         );
       } else {
         setAdvisory(null);
@@ -137,7 +165,7 @@ export function ProductionCalendar({ startDate, deliveryDate, orderQty, onChange
       onChangeDelivery(iso);
       if (isBusy) {
         setAdvisory(
-          "Esta fecha cuenta con alta demanda en taller. Si es posible entregar en esta fecha seleccionada te avisaremos enseguida; mientras tanto te recomendamos elegir otra fecha disponible.",
+          `${customReason ? `${customReason}. ` : ""}Esta fecha cuenta con alta demanda en taller. Si es posible entregar en esta fecha seleccionada te avisaremos enseguida; mientras tanto te recomendamos elegir otra fecha disponible.`,
         );
       } else {
         setAdvisory(null);
@@ -233,13 +261,15 @@ export function ProductionCalendar({ startDate, deliveryDate, orderQty, onChange
             if (!iso) return <div key={`empty-${idx}`} className="h-8" />;
             const dayNum = Number(iso.slice(-2));
             const biz = isBusinessDayISO(iso);
+            const isBlocked = blockedDates.has(iso);
             const past = iso < (picking === "start" ? minStartIso : minDeliveryIso);
-            const disabled = !biz || (picking === "start" && iso < minStartIso);
+            const disabled = !biz || isBlocked || (picking === "start" && iso < minStartIso);
             const isStart = iso === startDate;
             const isDelivery = iso === deliveryDate;
             const inSpan = iso > startDate && iso < deliveryDate;
-            const isBusy = biz && busyDates.has(iso);
+            const isBusy = biz && !isBlocked && busyDates.has(iso);
             const isToday = iso === todayIso;
+            const reason = sheetSchedule?.reasons[iso];
 
             return (
               <button
@@ -248,11 +278,15 @@ export function ProductionCalendar({ startDate, deliveryDate, orderQty, onChange
                 disabled={disabled}
                 onClick={() => handleSelectDay(iso)}
                 title={
-                  !biz
-                    ? "Fin de semana o feriado"
-                    : isBusy
-                      ? "Alta demanda · sujeto a confirmación rápida"
-                      : `Disponible · ${formatDateShortVE(iso)}`
+                  isBlocked
+                    ? reason || "Agenda completa en taller · elige otra fecha disponible"
+                    : !biz
+                      ? "Fin de semana o feriado"
+                      : isBusy
+                        ? reason
+                          ? `${reason} · alta demanda`
+                          : "Alta demanda · sujeto a confirmación rápida"
+                        : `Disponible · ${formatDateShortVE(iso)}`
                 }
                 className={`relative flex h-8 flex-col items-center justify-center rounded-lg text-[11.5px] font-semibold tabular-nums transition ${
                   isStart || isDelivery

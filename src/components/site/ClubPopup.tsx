@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { CheckCircle2, Mail, Phone, Sparkles, X } from "lucide-react";
 import { StarButton } from "@/components/ui/star-button";
 import { RANGOT4_LOGO_PATH, RANGOT4_LOGO_VIEWBOX } from "@/data/rangot4LogoPath";
+import { saveClubLeadToSheets } from "@/lib/sheetsApi";
 import { asset } from "@/lib/utils";
 
 const SESSION_KEY = "r4-club-popup-seen";
@@ -11,7 +12,7 @@ const STORAGE_KEY = "r4-club-leads";
 
 /** Ventana emergente "Club RangoT4" que aparece a los 4 segundos de entrar al sitio.
  *  Usa video optimizado PC (16:9) o teléfono (9:16), capa oscura con opacidad,
- *  captura teléfono y/o correo (uno o ambos) y queda lista para conectar a Google Sheets. */
+ *  captura teléfono y/o correo (uno o ambos) y sincroniza en tiempo real con Google Sheets. */
 export function ClubPopup() {
   const [open, setOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(() => (typeof window !== "undefined" ? window.innerWidth < 640 : false));
@@ -56,11 +57,12 @@ export function ClubPopup() {
       return;
     }
     setHint(null);
+    const source: "mobile" | "desktop" = isMobile ? "mobile" : "desktop";
     const entry = {
       phone: cleanPhone || null,
       email: cleanEmail || null,
       joinedAt: new Date().toISOString(),
-      source: isMobile ? "mobile" : "desktop",
+      source,
     };
     try {
       const prev = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
@@ -70,6 +72,7 @@ export function ClubPopup() {
     } catch {
       /* sin almacenamiento */
     }
+    void saveClubLeadToSheets({ phone: entry.phone, email: entry.email, source });
     setJoined(true);
     window.setTimeout(() => setOpen(false), 2600);
   };

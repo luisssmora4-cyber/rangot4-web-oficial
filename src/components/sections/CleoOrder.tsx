@@ -28,6 +28,7 @@ import {
 } from "@/data/catalog";
 import { waLink } from "@/data/site";
 import { preloadOrderPdfImages, type OrderPdfData, type SignaturePayload } from "@/lib/orderPdf";
+import { saveSignedOrderToSheets } from "@/lib/sheetsApi";
 import { useInView } from "@/hooks/useInView";
 import { useBcvRate } from "@/hooks/useBcvRate";
 
@@ -284,7 +285,29 @@ export function CleoOrder() {
   };
 
   const handleSigned = (sig: SignaturePayload) => {
-    setPdfData((prev) => (prev ? { ...prev, signature: sig } : prev));
+    setPdfData((prev) => {
+      if (!prev) return prev;
+      const prendasResumen =
+        groupedItems.length > 0
+          ? groupedItems
+              .map((g) => `${g.name} (${g.code}) ×${g.totalQty} [${g.entries.map((e) => `${e.size}:${e.qty}`).join(",")}]`)
+              .join(" | ")
+          : `${prev.manualModelName} (${prev.manualModelCode}) ×${prev.manualQty} [${prev.selectedSizes.join(",")}]`;
+      void saveSignedOrderToSheets({
+        folio: prev.folio,
+        clientKind: prev.clientKind,
+        customerName: prev.customerName,
+        companyName: prev.companyName || "Particular",
+        phone: prev.phone,
+        email: prev.email,
+        totalQty: orderQuantity,
+        estimatedTotal: prev.estimatedTotal,
+        productionStart: prev.productionStart,
+        requestedDelivery: prev.requestedDelivery,
+        summary: `${prendasResumen} · Firma: ${sig.label}`,
+      });
+      return { ...prev, signature: sig };
+    });
   };
 
   return (

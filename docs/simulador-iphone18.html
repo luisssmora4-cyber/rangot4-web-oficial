@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Simulador iPhone 18 Pro Max — RangoT4</title>
+    <style>
+      :root {
+        --bg: #090a0d;
+        --panel: #12141a;
+        --border: rgba(255, 255, 255, 0.12);
+        --text: #f5f5f7;
+        --muted: rgba(245, 245, 247, 0.62);
+        --neon: #c5ff33;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background: radial-gradient(circle at 50% 0%, #171a22 0%, #090a0d 62%);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        overflow: hidden;
+      }
+      .app {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+      }
+      .topbar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 16px;
+        background: rgba(14, 16, 22, 0.9);
+        border-bottom: 1px solid var(--border);
+        backdrop-filter: blur(18px);
+        z-index: 20;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      .dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 999px;
+        background: var(--neon);
+        box-shadow: 0 0 12px var(--neon);
+      }
+      .title {
+        font-size: 13px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+      .spec {
+        font-size: 11px;
+        color: var(--muted);
+        padding: 3px 9px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.04);
+        font-variant-numeric: tabular-nums;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+      }
+      .btn {
+        appearance: none;
+        border: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.05);
+        color: var(--text);
+        border-radius: 999px;
+        padding: 5px 11px;
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.18s ease;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+      .btn:hover {
+        border-color: rgba(197, 255, 51, 0.65);
+        color: var(--neon);
+      }
+      .btn.active {
+        background: var(--neon);
+        border-color: var(--neon);
+        color: #090a0d;
+      }
+      .navstrip {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        padding: 7px 14px;
+        background: rgba(10, 11, 15, 0.78);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+        overflow-x: auto;
+        white-space: nowrap;
+      }
+      .navpill {
+        appearance: none;
+        border: 1px solid rgba(255, 255, 255, 0.11);
+        background: rgba(255, 255, 255, 0.04);
+        color: rgba(255, 255, 255, 0.78);
+        border-radius: 999px;
+        padding: 4px 10px;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.16s ease;
+      }
+      .navpill:hover,
+      .navpill.active {
+        border-color: var(--neon);
+        background: rgba(197, 255, 51, 0.14);
+        color: var(--neon);
+      }
+      .stage {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        overflow: auto;
+        padding: 16px;
+        position: relative;
+      }
+      .scale-wrap {
+        transform-origin: center center;
+        transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      /* Chasis iPhone 18 Pro Max (Titanio Negro Mate) */
+      .iphone {
+        position: relative;
+        padding: 13px;
+        border-radius: 62px;
+        background: linear-gradient(145deg, #3b3e46 0%, #1c1e23 22%, #101115 55%, #2a2d34 100%);
+        box-shadow:
+          0 35px 95px rgba(0, 0, 0, 0.78),
+          0 0 0 1px rgba(255, 255, 255, 0.16),
+          inset 0 0 0 2px rgba(255, 255, 255, 0.09),
+          inset 0 0 0 4px #060708;
+      }
+      /* Botones físicos laterales */
+      .side-btn {
+        position: absolute;
+        background: linear-gradient(180deg, #434750, #1f2127);
+        border-radius: 3px;
+        pointer-events: none;
+      }
+      .btn-action { left: -3px; top: 155px; width: 3px; height: 32px; }
+      .btn-vol-up { left: -3px; top: 214px; width: 3px; height: 64px; }
+      .btn-vol-dn { left: -3px; top: 292px; width: 3px; height: 64px; }
+      .btn-power { right: -3px; top: 242px; width: 3px; height: 96px; }
+      .btn-camera { right: -3px; top: 560px; width: 3px; height: 66px; background: linear-gradient(180deg, #505664, #282b33); }
+
+      .screen {
+        position: relative;
+        width: 440px;
+        height: 956px;
+        border-radius: 50px;
+        overflow: hidden;
+        background: #000;
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+      }
+      /* Barra de estado iOS + Dynamic Island ultradelgada (no bloquea clics) */
+      .ios-status {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 46px;
+        padding: 12px 28px 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        z-index: 30;
+        pointer-events: none;
+        color: #fff;
+        font-size: 13px;
+        font-weight: 700;
+        text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+      }
+      .island {
+        position: absolute;
+        top: 11px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 108px;
+        height: 29px;
+        border-radius: 999px;
+        background: #050506;
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        padding-right: 10px;
+      }
+      .lens {
+        width: 11px;
+        height: 11px;
+        border-radius: 999px;
+        background: radial-gradient(circle at 35% 35%, #2b3f6b 0%, #090d17 65%, #000 100%);
+        box-shadow: inset 0 0 2px rgba(255, 255, 255, 0.25);
+      }
+      .status-icons {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .viewport-frame {
+        width: 100%;
+        height: 100%;
+        border: 0;
+        display: block;
+        background: #000;
+      }
+      .safari-bar {
+        position: absolute;
+        left: 16px;
+        right: 16px;
+        bottom: 24px;
+        height: 42px;
+        border-radius: 22px;
+        background: rgba(20, 22, 26, 0.78);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        backdrop-filter: blur(20px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        color: rgba(255, 255, 255, 0.92);
+        z-index: 25;
+        pointer-events: none;
+        transition: opacity 0.2s ease, transform 0.2s ease;
+      }
+      .safari-bar.hidden {
+        opacity: 0;
+        transform: translateY(16px);
+      }
+      .home-bar {
+        position: absolute;
+        bottom: 8px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 146px;
+        height: 5px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.85);
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+        z-index: 30;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="dot"></span>
+          <span class="title">iPhone 18 Pro Max · Simulador Interactivo RangoT4</span>
+          <span id="specBadge" class="spec">440 × 956 px · 6.9" OLED</span>
+        </div>
+
+        <div class="controls">
+          <button type="button" class="btn active" data-device="440x956" data-label='440 × 956 px · 6.9" OLED'>18 Pro Max</button>
+          <button type="button" class="btn" data-device="402x874" data-label='402 × 874 px · 6.3" OLED'>18 Pro</button>
+          <button type="button" class="btn" data-device="390x844" data-label='390 × 844 px · Estándar'>Compacto</button>
+          <button type="button" class="btn" id="safariToggle">Barra Safari: OFF</button>
+          <button type="button" class="btn active" data-zoom="auto">Zoom Auto</button>
+          <button type="button" class="btn" data-zoom="0.8">80%</button>
+          <button type="button" class="btn" data-zoom="1">100%</button>
+          <button type="button" class="btn" id="reloadBtn">↻ Recargar</button>
+        </div>
+      </header>
+
+      <nav class="navstrip" aria-label="Saltar a sección">
+        <button type="button" class="navpill active" data-sec="home">1. Portada</button>
+        <button type="button" class="navpill" data-sec="senal">2. Señal</button>
+        <button type="button" class="navpill" data-sec="nosotros">3. Nosotros</button>
+        <button type="button" class="navpill" data-sec="nuevo">4. Lo nuevo</button>
+        <button type="button" class="navpill" data-sec="modelos">5. Catálogo</button>
+        <button type="button" class="navpill" data-sec="texturas">6. Texturas</button>
+        <button type="button" class="navpill" data-sec="cleo">7. Pedido</button>
+        <button type="button" class="navpill" data-sec="clientes">8. Clientes</button>
+        <button type="button" class="navpill" data-sec="contacto">9. Contacto</button>
+      </nav>
+
+      <main class="stage" id="stage">
+        <div class="scale-wrap" id="scaleWrap">
+          <div class="iphone">
+            <span class="side-btn btn-action"></span>
+            <span class="side-btn btn-vol-up"></span>
+            <span class="side-btn btn-vol-dn"></span>
+            <span class="side-btn btn-power"></span>
+            <span class="side-btn btn-camera"></span>
+
+            <div class="screen" id="screen">
+              <div class="ios-status">
+                <span id="veClock">5:55</span>
+                <div class="island"><span class="lens"></span></div>
+                <div class="status-icons">
+                  <span style="font-size:11px;letter-spacing:-0.02em;">5G</span>
+                  <svg width="24" height="12" viewBox="0 0 24 12" fill="none" aria-hidden="true">
+                    <rect x="0.7" y="0.7" width="19.6" height="10.6" rx="3" stroke="white" stroke-width="1.2" opacity="0.85"/>
+                    <rect x="2.5" y="2.5" width="15.5" height="7" rx="1.6" fill="#c5ff33"/>
+                    <path d="M21.8 4.2v3.6c.7-.3 1.2-1 1.2-1.8s-.5-1.5-1.2-1.8z" fill="white" opacity="0.8"/>
+                  </svg>
+                </div>
+              </div>
+
+              <iframe
+                id="siteFrame"
+                class="viewport-frame"
+                src="./index.html"
+                title="Vista previa interactiva RangoT4 en iPhone 18 Pro Max"
+                allow="autoplay; fullscreen"
+              ></iframe>
+
+              <div class="safari-bar hidden" id="safariBar">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+                  <rect x="5" y="11" width="14" height="10" rx="2" />
+                  <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                </svg>
+                <span>rangot4.com</span>
+              </div>
+              <div class="home-bar"></div>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <script>
+      const stage = document.getElementById("stage");
+      const scaleWrap = document.getElementById("scaleWrap");
+      const screenEl = document.getElementById("screen");
+      const specBadge = document.getElementById("specBadge");
+      const frame = document.getElementById("siteFrame");
+      const safariBar = document.getElementById("safariBar");
+      const safariToggle = document.getElementById("safariToggle");
+      let zoomMode = "auto";
+      let devW = 440;
+      let devH = 956;
+
+      function updateClock() {
+        try {
+          const t = new Date().toLocaleTimeString("es-VE", {
+            timeZone: "America/Caracas",
+            hour: "numeric",
+            minute: "2-digit",
+            hour12: true,
+          });
+          document.getElementById("veClock").textContent = t.replace(/\s*[ap]\.?\s*m\.?/i, "").trim();
+        } catch {}
+      }
+      updateClock();
+      setInterval(updateClock, 20000);
+
+      function applyScale() {
+        const frameOuterW = devW + 30;
+        const frameOuterH = devH + 30;
+        let s = 1;
+        if (zoomMode === "auto") {
+          const availW = Math.max(260, stage.clientWidth - 28);
+          const availH = Math.max(360, stage.clientHeight - 24);
+          s = Math.min(1, availW / frameOuterW, availH / frameOuterH);
+        } else {
+          s = Number(zoomMode) || 1;
+        }
+        scaleWrap.style.transform = `scale(${s.toFixed(3)})`;
+      }
+
+      window.addEventListener("resize", applyScale);
+      applyScale();
+
+      document.querySelectorAll("[data-device]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("[data-device]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          const [w, h] = btn.dataset.device.split("x").map(Number);
+          devW = w;
+          devH = h;
+          screenEl.style.width = w + "px";
+          screenEl.style.height = h + "px";
+          specBadge.textContent = btn.dataset.label;
+          applyScale();
+        });
+      });
+
+      document.querySelectorAll("[data-zoom]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("[data-zoom]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          zoomMode = btn.dataset.zoom;
+          applyScale();
+        });
+      });
+
+      let safariVisible = false;
+      safariToggle.addEventListener("click", () => {
+        safariVisible = !safariVisible;
+        safariBar.classList.toggle("hidden", !safariVisible);
+        safariToggle.textContent = safariVisible ? "Barra Safari: ON" : "Barra Safari: OFF";
+        safariToggle.classList.toggle("active", safariVisible);
+      });
+
+      document.getElementById("reloadBtn").addEventListener("click", () => {
+        frame.src = "./index.html?r=" + Date.now();
+      });
+
+      document.querySelectorAll("[data-sec]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("[data-sec]").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          const id = btn.dataset.sec;
+          try {
+            const win = frame.contentWindow;
+            if (id === "home") {
+              win.scrollTo({ top: 0, behavior: "smooth" });
+            } else {
+              const target = win.document.getElementById(id);
+              if (target) target.scrollIntoView({ behavior: "smooth" });
+            }
+          } catch {
+            frame.src = "./index.html#" + id;
+          }
+        });
+      });
+    </script>
+  </body>
+</html>

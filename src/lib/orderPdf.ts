@@ -31,9 +31,21 @@ export interface OrderPdfData {
   customization: JacketCustomization;
   notes: string;
   estimatedTotal: number;
+  bcvRate: number | null;
+  bcvRateUpdatedAt: string | null;
+  productionStart: string;
+  requestedDelivery: string;
+  isLargeOrder: boolean;
   signature?: SignaturePayload | null;
   /** Miniaturas precargadas como JPEG DataURL por código de modelo para incrustarlas dentro del PDF */
   productImages?: Record<string, string>;
+  /** Maqueta frontal del modelo seleccionado con logos y nombre aplicados */
+  customizationPreview?: string;
+}
+
+export interface PdfImageBundle {
+  productImages: Record<string, string>;
+  customizationPreview?: string;
 }
 
 function fmtUSD(v: number) {
@@ -83,8 +95,61 @@ function loadUrlAsJpeg(src: string): Promise<string | null> {
   });
 }
 
+function loadImage(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const image = new Image();
+    image.crossOrigin = "anonymous";
+    image.onload = () => resolve(image);
+    image.onerror = () => resolve(null);
+    image.src = src;
+  });
+}
+
+async function renderCustomizationPreview(data: OrderPdfData): Promise<string | undefined> {
+  if (!data.manualModelImage) return undefined;
+  const jacket = await loadImage(data.manualModelImage);
+  if (!jacket) return undefined;
+  const canvas = document.createElement("canvas");
+  canvas.width = 600;
+  canvas.height = 750;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return undefined;
+  ctx.fillStyle = "#eef0f2";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const scale = Math.min((canvas.width - 18) / jacket.naturalWidth, (canvas.height - 18) / jacket.naturalHeight);
+  const width = jacket.naturalWidth * scale;
+  const height = jacket.naturalHeight * scale;
+  ctx.drawImage(jacket, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+
+  const c = data.customization;
+  const drawLogo = async (url: string | null, x: number, y: number, size: number) => {
+    if (!url) return;
+    const logo = await loadImage(url);
+    if (logo) ctx.drawImage(logo, x - size / 2, y - size / 2, size, size);
+  };
+  await drawLogo(c.leftChest.logoUrl, 0.635 * canvas.width, 0.385 * canvas.height, 78);
+  await drawLogo(c.rightChest.logoUrl, 0.365 * canvas.width, 0.385 * canvas.height, 70);
+  if (c.rightChest.nameText.trim()) {
+    ctx.save();
+    ctx.fillStyle = "#101114";
+    ctx.font = "bold 17px Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(c.rightChest.nameText.trim().toUpperCase().slice(0, 18), 0.365 * canvas.width, 0.415 * canvas.height);
+    ctx.restore();
+  }
+  if (c.back.text.trim() && !c.leftChest.logoUrl && !c.rightChest.logoUrl) {
+    ctx.save();
+    ctx.fillStyle = "rgba(255,255,255,0.82)";
+    ctx.font = "bold 20px Arial, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(c.back.text.trim().toUpperCase().slice(0, 24), canvas.width / 2, 0.52 * canvas.height);
+    ctx.restore();
+  }
+  return canvas.toDataURL("image/jpeg", 0.9);
+}
+
 /** Precarga todas las fotos reales de chaquetas/calzados/texturas del pedido para incrustarlas en el PDF final */
-export async function preloadOrderPdfImages(data: OrderPdfData): Promise<Record<string, string>> {
+export async function preloadOrderPdfImages(data: OrderPdfData): Promise<PdfImageBundle> {
   const entries: [string, string][] = [];
   const seen = new Set<string>();
   for (const it of data.items) {
@@ -103,7 +168,7 @@ export async function preloadOrderPdfImages(data: OrderPdfData): Promise<Record<
   for (const [code, dataUrl] of results) {
     if (dataUrl) map[code] = dataUrl;
   }
-  return map;
+  return { productImages: map, customizationPreview: await renderCustomizationPreview(data) };
 }
 
 /** Construye el documento jsPDF completo con fotos reales de las prendas seleccionadas, facturación agrupada,
@@ -169,6 +234,9 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
     ["Empresa / Unidad:", data.clientKind === "Empresa" ? data.companyName || "Por confirmar" : "Particular"],
     ["WhatsApp / Tel.:", data.phone || "Sin especificar"],
     ["Total de prendas:", `${totalUnits.toLocaleString("es-VE")} unidad(es)`],
+    ["Inicio solicitado:", new Date(`${data.productionStart}T12:00:00`).toLocaleDateString("es-VE")],
+    ["Entrega solicitada:", `${new Date(`${data.requestedDelivery}T12:00:00`).toLocaleDateString("es-VE")}${data.isLargeOrder ? " · Revisar lote" : ""}`],
+    ["Tasa referencial BCV:", data.bcvRate ? `${data.bcvRate.toLocaleString("es-VE")} Bs/$${data.bcvRateUpdatedAt ? ` · ${new Date(data.bcvRateUpdatedAt).toLocaleDateString("es-VE")}` : ""}` : "Se confirma al cotizar"],
   ];
 
   leftFields.forEach(([k, v], idx) => {
@@ -191,7 +259,7 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
     doc.text(v.slice(0, 38), W / 2 + 34, ry);
   });
 
-  y += 24;
+  y += 41;
 
   // === 2. PRENDAS (CON FOTO REAL DE REFERENCIA), TALLAS Y PALETA DE COLORES ===
   ensureSpace(44);
@@ -300,18 +368,25 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
 
   // Bloque total facturación
   doc.setFillColor(12, 12, 16);
-  doc.roundedRect(W - M - 68, y - 2, 68, 10, 2, 2, "F");
+  doc.roundedRect(W - M - 85, y - 2, 85, 14, 2, 2, "F");
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(9.5);
+  doc.setFontSize(8.7);
   doc.setTextColor(197, 255, 51);
-  doc.text(`TOTAL FACTURACIÓN: ${fmtUSD(data.estimatedTotal)}`, W - M - 4, y + 4.5, { align: "right" });
+  doc.text(`TOTAL: ${fmtUSD(data.estimatedTotal)}`, W - M - 4, y + 3.5, { align: "right" });
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7.5);
+  doc.setTextColor(235, 245, 220);
+  const bcvTotal = data.bcvRate
+    ? `Equivalencia referencial: Bs. ${(data.estimatedTotal * data.bcvRate).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+    : "Equivalencia BCV al confirmar";
+  doc.text(bcvTotal, W - M - 4, y + 8.5, { align: "right" });
   if (data.texture) {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8);
     doc.setTextColor(40, 42, 48);
     doc.text(`Textura VIP seleccionada: ${data.texture}`, M, y + 4.5);
   }
-  y += 15;
+  y += 19;
 
   // === 3. ESPECIFICACIÓN DE 5 ZONAS (LOGOS, NOMBRES, GRADO MILITAR Y PROPORCIONES) ===
   ensureSpace(58);
@@ -421,7 +496,40 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
     y += noteLines.length * 4.5 + 5;
   }
 
-  // === 5. FIRMA DIGITAL DE APROBACIÓN DEL CLIENTE ===
+  // === 5. MAQUETA FRONTAL DEL MODELO CON LOGOS Y NOMBRE ===
+  if (data.customizationPreview) {
+    doc.addPage();
+    y = 18;
+    doc.setTextColor(15, 15, 18);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    doc.text("5. VISTA PREVIA DEL DISEÑO PERSONALIZADO", M, y);
+    doc.setDrawColor(220, 222, 228);
+    doc.line(M, y + 2, W - M, y + 2);
+    doc.setFillColor(247, 248, 250);
+    doc.setDrawColor(218, 220, 226);
+    doc.roundedRect(M, y + 8, 112, 145, 2, 2, "FD");
+    safeAddImage(doc, data.customizationPreview, M + 3, y + 10, 106, 141);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9.5);
+    doc.setTextColor(25, 27, 32);
+    doc.text(data.manualModelName, M + 120, y + 18);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8.5);
+    doc.setTextColor(75, 78, 86);
+    doc.text(`Código: ${data.manualModelCode}`, M + 120, y + 25);
+    doc.text("Maqueta frontal referencial", M + 120, y + 34);
+    doc.text("Las ubicaciones y medidas de cada logo", M + 120, y + 42);
+    doc.text("quedan especificadas en la sección anterior.", M + 120, y + 47);
+    if (data.isLargeOrder) {
+      doc.setFont("helvetica", "bold");
+      doc.setTextColor(116, 144, 16);
+      doc.text("Pedido grande: fecha sujeta a revisión.", M + 120, y + 59);
+    }
+    y += 161;
+  }
+
+  // === 6. FIRMA DIGITAL DE APROBACIÓN DEL CLIENTE ===
   ensureSpace(38);
   y += 3;
   doc.setFillColor(247, 248, 250);

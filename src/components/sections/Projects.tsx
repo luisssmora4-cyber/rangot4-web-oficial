@@ -59,7 +59,7 @@ export function Projects() {
         aria-hidden
         className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-52 transition-[background] duration-700"
         style={{
-          background: `linear-gradient(to top, rgba(0,0,0,0.88) 0%, ${cur.glow}22 48%, transparent 100%)`,
+          background: "linear-gradient(to top, rgba(0,0,0,0.64) 0%, rgba(0,0,0,0.2) 38%, transparent 100%)",
         }}
       />
 

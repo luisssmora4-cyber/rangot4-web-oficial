@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { ArrowDownUp, ImagePlus, RotateCcw, Trash2 } from "lucide-react";
 import { RankInsignia, VENEZUELA_MILITARY_RANKS } from "@/data/militaryRanks";
-import { asset } from "@/lib/utils";
+import { JacketTryOn } from "@/components/site/JacketTryOn";
+import type { CatalogProduct } from "@/data/catalog";
 
 export type ZoneId = "leftChest" | "rightChest" | "back" | "leftSleeve" | "rightSleeve";
 
@@ -102,12 +103,13 @@ function readImageAsDataUrl(file: File, onLoad: (url: string, name: string) => v
 }
 
 interface Props {
+  product: CatalogProduct;
   value: JacketCustomization;
   onChange: (next: JacketCustomization) => void;
 }
 
 /** Personalizador interactivo de 5 zonas con previsualización proporcional real sobre maqueta neutra RangoT4 */
-export function JacketCustomizer({ value, onChange }: Props) {
+export function JacketCustomizer({ product, value, onChange }: Props) {
   const [zone, setZone] = useState<ZoneId>("leftChest");
   const [view, setView] = useState<"front" | "back">("front");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -125,12 +127,6 @@ export function JacketCustomizer({ value, onChange }: Props) {
     if (z === "leftSleeve") return Boolean(value.leftSleeve.logoUrl || value.leftSleeve.text.trim());
     return Boolean(value.rightSleeve.logoUrl || value.rightSleeve.text.trim());
   };
-
-  // Escalas proporcionales reales respecto al ancho del torso (~56 cm = 57% de la imagen)
-  const cmToChestPct = (cm: 7 | 8 | 9) => (cm === 7 ? 11.2 : cm === 8 ? 13 : 14.8);
-  const cmToBackPct = (cm: 21 | 25 | 29) => (cm === 21 ? 33 : cm === 25 ? 40 : 47);
-  const cmToSleeveLogoPct = (cm: 6 | 7.5 | 9) => (cm === 6 ? 7.2 : cm === 7.5 ? 8.8 : 10.4);
-  const cmToSleeveTextPx = (cm: 5 | 6 | 7) => (cm === 5 ? 9.5 : cm === 6 ? 11 : 12.5);
 
   const activeZoneMeta = ZONES.find((z) => z.id === zone)!;
 
@@ -177,282 +173,28 @@ export function JacketCustomizer({ value, onChange }: Props) {
         })}
       </div>
 
-      {/* Contenedor dividido: Maqueta interactiva en vivo + Controles de la zona activa */}
-      <div className="mt-3.5 grid grid-cols-1 gap-4 md:grid-cols-[230px_1fr]">
-        {/* PREVISUALIZACIÓN EN VIVO SOBRE CHAQUETA BLANCA / FONDO GRIS NEUTRO */}
-        <div className="flex flex-col items-center">
-          <div className="relative aspect-[590/860] w-full max-w-[235px] overflow-hidden rounded-2xl border border-white/15 bg-[#e8eaee] shadow-inner select-none">
-            <img
-              src={asset(view === "front" ? "images/customizer/chq_base_frente.webp" : "images/customizer/chq_base_espalda.webp")}
-              alt={view === "front" ? "Previsualización frente de chaqueta" : "Previsualización espalda de chaqueta"}
-              draggable={false}
-              className="h-full w-full object-contain"
-            />
-
-            {/* OVERLAYS DE VISTA FRONTAL */}
-            {view === "front" && (
-              <>
-                {/* 1. PECHO IZQUIERDO (lado derecho en la foto frontal) */}
-                <div
-                  style={{
-                    left: "63.5%",
-                    top: "38.5%",
-                    width: `${cmToChestPct(value.leftChest.sizeCm)}%`,
-                  }}
-                  onClick={() => selectZone("leftChest")}
-                  title="Frente Izquierdo"
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer flex items-center justify-center aspect-square rounded transition ${
-                    zone === "leftChest"
-                      ? "ring-1 ring-[#76a800] ring-dashed bg-[#c5ff33]/18"
-                      : value.leftChest.logoUrl
-                        ? ""
-                        : "border border-dashed border-neutral-400/50"
-                  }`}
-                >
-                  {value.leftChest.logoUrl ? (
-                    <img
-                      src={value.leftChest.logoUrl}
-                      alt="Logo pecho izquierdo"
-                      className="h-full w-full object-contain mix-blend-multiply drop-shadow-[0_1px_1px_rgba(0,0,0,0.2)]"
-                    />
-                  ) : (
-                    <span className="text-[7px] font-bold uppercase tracking-wider text-neutral-500/80">Logo</span>
-                  )}
-                </div>
-
-                {/* 2. PECHO DERECHO (lado izquierdo en la foto frontal): Grado Militar + Nombre 1,3 cm + Logo opcional */}
-                <div
-                  style={{
-                    left: "35.5%",
-                    top: "38.5%",
-                    width: "24%",
-                  }}
-                  onClick={() => selectZone("rightChest")}
-                  title="Frente Derecho"
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer flex flex-col items-center justify-center gap-0.5 rounded px-0.5 py-1 transition ${
-                    zone === "rightChest"
-                      ? "ring-1 ring-[#76a800] ring-dashed bg-[#c5ff33]/18"
-                      : value.rightChest.nameText || value.rightChest.logoUrl || value.rightChest.rankId !== "none"
-                        ? ""
-                        : "border border-dashed border-neutral-400/50"
-                  }`}
-                >
-                  {value.rightChest.logoUrl && (
-                    <img
-                      src={value.rightChest.logoUrl}
-                      alt="Logo pecho derecho"
-                      style={{ width: `${(cmToChestPct(value.rightChest.logoSizeCm) / 24) * 100}%` }}
-                      className="max-h-7 object-contain mix-blend-multiply"
-                    />
-                  )}
-                  {value.rightChest.rankId !== "none" && (
-                    <RankInsignia rankId={value.rightChest.rankId} iconSize={9} />
-                  )}
-                  {value.rightChest.nameText.trim() ? (
-                    <span className="max-w-full whitespace-nowrap text-center text-[6.8px] font-extrabold uppercase tracking-[0.04em] leading-none text-neutral-900">
-                      {value.rightChest.nameText.trim()}
-                    </span>
-                  ) : (
-                    !value.rightChest.logoUrl &&
-                    value.rightChest.rankId === "none" && (
-                      <span className="text-[7px] font-bold uppercase tracking-wider text-neutral-500/80">Nombre</span>
-                    )
-                  )}
-                </div>
-
-                {/* 4. MANGA IZQUIERDA (lado derecho exterior en la foto frontal) */}
-                {value.leftSleeve.mode === "logo" ? (
-                  <div
-                    style={{
-                      left: "86.5%",
-                      top: "41.5%",
-                      width: `${cmToSleeveLogoPct(value.leftSleeve.logoSizeCm)}%`,
-                    }}
-                    onClick={() => selectZone("leftSleeve")}
-                    title="Manga Izquierda (Bandera / Logo)"
-                    className={`absolute -translate-x-1/2 -translate-y-1/2 rotate-[4deg] cursor-pointer flex items-center justify-center aspect-square rounded transition ${
-                      zone === "leftSleeve"
-                        ? "ring-1 ring-[#76a800] ring-dashed bg-[#c5ff33]/18"
-                        : value.leftSleeve.logoUrl
-                          ? ""
-                          : "border border-dashed border-neutral-400/40"
-                    }`}
-                  >
-                    {value.leftSleeve.logoUrl ? (
-                      <img
-                        src={value.leftSleeve.logoUrl}
-                        alt="Logo manga izquierda"
-                        className="h-full w-full object-contain mix-blend-multiply"
-                      />
-                    ) : (
-                      <span className="text-[6px] font-bold uppercase text-neutral-500/70">M. Izq</span>
-                    )}
-                  </div>
-                ) : (
-                  <div
-                    style={{ left: "87.5%", top: "56%" }}
-                    onClick={() => selectZone("leftSleeve")}
-                    title="Manga Izquierda (Texto vertical)"
-                    className={`absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer flex items-center justify-center h-[35%] w-[9%] rounded transition ${
-                      zone === "leftSleeve" ? "ring-1 ring-[#76a800] ring-dashed bg-[#c5ff33]/18" : ""
-                    }`}
-                  >
-                    <span
-                      style={{
-                        fontSize: `${cmToSleeveTextPx(value.leftSleeve.textSizeCm)}px`,
-                        transform: value.leftSleeve.verticalDir === "down" ? "rotate(90deg)" : "rotate(-90deg)",
-                      }}
-                      className="whitespace-nowrap font-black uppercase tracking-[0.14em] text-neutral-900"
-                    >
-                      {value.leftSleeve.text.trim() || "MANGA IZQ"}
-                    </span>
-                  </div>
-                )}
-
-                {/* 5. MANGA DERECHA (lado izquierdo exterior en la foto frontal) */}
-                {value.rightSleeve.mode === "logo" ? (
-                  <div
-                    style={{
-                      left: "13.2%",
-                      top: "41.5%",
-                      width: `${cmToSleeveLogoPct(value.rightSleeve.logoSizeCm)}%`,
-                    }}
-                    onClick={() => selectZone("rightSleeve")}
-                    title="Manga Derecha (Bandera / Logo)"
-                    className={`absolute -translate-x-1/2 -translate-y-1/2 -rotate-[4deg] cursor-pointer flex items-center justify-center aspect-square rounded transition ${
-                      zone === "rightSleeve"
-                        ? "ring-1 ring-[#76a800] ring-dashed bg-[#c5ff33]/18"
-                        : value.rightSleeve.logoUrl
-                          ? ""
-                          : "border border-dashed border-neutral-400/40"
-                    }`}
-                  >
-                    {value.rightSleeve.logoUrl ? (
-                      <img
-                        src={value.rightSleeve.logoUrl}
-                        alt="Logo manga derecha"
-                        className="h-full w-full object-contain mix-blend-multiply"
-                      />
-                    ) : (
-                      <span className="text-[6px] font-bold uppercase text-neutral-500/70">M. Der</span>
-                    )}
-                  </div>
-                ) : (
-                  <div
-                    style={{ left: "12.2%", top: "56%" }}
-                    onClick={() => selectZone("rightSleeve")}
-                    title="Manga Derecha (Texto vertical)"
-                    className={`absolute -translate-x-1/2 -translate-y-1/2 cursor-pointer flex items-center justify-center h-[35%] w-[9%] rounded transition ${
-                      zone === "rightSleeve" ? "ring-1 ring-[#76a800] ring-dashed bg-[#c5ff33]/18" : ""
-                    }`}
-                  >
-                    <span
-                      style={{
-                        fontSize: `${cmToSleeveTextPx(value.rightSleeve.textSizeCm)}px`,
-                        transform: value.rightSleeve.verticalDir === "up" ? "rotate(-90deg)" : "rotate(90deg)",
-                      }}
-                      className="whitespace-nowrap font-black uppercase tracking-[0.14em] text-neutral-900"
-                    >
-                      {value.rightSleeve.text.trim() || "MANGA DER"}
-                    </span>
-                  </div>
-                )}
-              </>
-            )}
-
-            {/* OVERLAYS DE VISTA ESPALDA */}
-            {view === "back" && (
-              <>
-                {/* Espalda Principal (21 / 25 / 29 cm) */}
-                <div
-                  style={{
-                    left: "49.5%",
-                    top: "45%",
-                    width: `${cmToBackPct(value.back.sizeCm)}%`,
-                  }}
-                  onClick={() => selectZone("back")}
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 flex min-h-[58px] flex-col items-center justify-center gap-1 rounded p-1 transition ${
-                    zone === "back" ? "ring-1 ring-[#76a800] ring-dashed bg-[#c5ff33]/16" : ""
-                  }`}
-                >
-                  {value.back.logoUrl ? (
-                    <img
-                      src={value.back.logoUrl}
-                      alt="Logo espalda principal"
-                      className="max-h-24 w-full object-contain mix-blend-multiply"
-                    />
-                  ) : null}
-                  {value.back.text.trim() ? (
-                    <span className="w-full break-words text-center text-[10px] font-black uppercase tracking-[0.1em] leading-tight text-neutral-900">
-                      {value.back.text.trim()}
-                    </span>
-                  ) : (
-                    !value.back.logoUrl && (
-                      <span className="text-[8px] font-bold uppercase tracking-widest text-neutral-500/80">
-                        Espalda ({value.back.sizeCm} cm)
-                      </span>
-                    )
-                  )}
-                </div>
-
-                {/* Parte Inferior Espalda (7 / 8 / 9 cm) */}
-                <div
-                  style={{
-                    left: "49.5%",
-                    top: "84.5%",
-                    width: `${cmToChestPct(value.back.lowerSizeCm)}%`,
-                  }}
-                  onClick={() => selectZone("back")}
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 flex min-h-[22px] flex-col items-center justify-center rounded p-0.5 transition ${
-                    zone === "back" ? "ring-1 ring-[#76a800] ring-dashed bg-[#c5ff33]/14" : ""
-                  }`}
-                >
-                  {value.back.lowerLogoUrl ? (
-                    <img
-                      src={value.back.lowerLogoUrl}
-                      alt="Logo espalda inferior"
-                      className="max-h-7 w-full object-contain mix-blend-multiply"
-                    />
-                  ) : value.back.lowerText.trim() ? (
-                    <span className="truncate text-center text-[7px] font-bold uppercase tracking-wider text-neutral-800">
-                      {value.back.lowerText.trim()}
-                    </span>
-                  ) : (
-                    <span className="text-[6px] font-semibold uppercase text-neutral-500/75">
-                      Inf. {value.back.lowerSizeCm} cm
-                    </span>
-                  )}
-                </div>
-              </>
-            )}
-
-            {/* Etiqueta flotante de escala proporcional */}
-            <div className="pointer-events-none absolute inset-x-2 bottom-2 flex items-center justify-between rounded-full bg-black/75 px-2.5 py-1 text-[9.5px] font-semibold text-white backdrop-blur">
-              <span>{view === "front" ? "Vista Frente" : "Vista Espalda"}</span>
-              <span className="text-[#c5ff33]">{activeZoneMeta.short}</span>
-            </div>
-          </div>
-
-          {/* Toggle manual Frente / Espalda */}
-          <div className="mt-2 flex items-center gap-1.5 rounded-full border border-white/12 bg-black/50 p-0.5 text-[10.5px]">
+      {/* El modelo 3D y los campos de personalización comparten el mismo estado en vivo. */}
+      <div className="mt-3.5 grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(260px,320px)_1fr]">
+        <div className="flex flex-col gap-2">
+          <JacketTryOn product={product} customization={value} view={view} onViewChange={setView} />
+          <div className="flex items-center justify-center gap-1.5 rounded-full border border-white/12 bg-black/50 p-0.5 text-[10.5px]">
             <button
               type="button"
               onClick={() => setView("front")}
-              className={`rounded-full px-3 py-1 font-semibold transition ${
-                view === "front" ? "bg-white text-black" : "text-white/65 hover:text-white"
-              }`}
+              aria-pressed={view === "front"}
+              className={`rounded-full px-3 py-1 font-semibold transition ${view === "front" ? "bg-white text-black" : "text-white/65 hover:text-white"}`}
             >
               Frente
             </button>
             <button
               type="button"
               onClick={() => setView("back")}
-              className={`rounded-full px-3 py-1 font-semibold transition ${
-                view === "back" ? "bg-white text-black" : "text-white/65 hover:text-white"
-              }`}
+              aria-pressed={view === "back"}
+              className={`rounded-full px-3 py-1 font-semibold transition ${view === "back" ? "bg-white text-black" : "text-white/65 hover:text-white"}`}
             >
               Espalda
             </button>
+            <span className="ml-1 text-white/45">· {activeZoneMeta.short}</span>
           </div>
         </div>
 

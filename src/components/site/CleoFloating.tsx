@@ -169,8 +169,9 @@ export function CleoFloating() {
         }),
       });
       if (!response.ok) throw new Error("CLEO_API_FALLBACK");
-      const payload = (await response.json()) as { reply?: string };
+      const payload = (await response.json()) as { reply?: string; suggestedSize?: string };
       if (!payload.reply?.trim()) throw new Error("CLEO_EMPTY");
+      if (payload.suggestedSize) setRecommendedSize(payload.suggestedSize);
       setMessages((prev) => [...prev, { role: "assistant", text: payload.reply!.trim() }]);
     } catch {
       // Motor conversacional natural local (positivo y consciente del contexto y carrito)

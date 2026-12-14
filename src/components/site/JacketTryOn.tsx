@@ -1,509 +1,579 @@
-import { useEffect, useRef, useState } from "react";
-import * as THREE from "three";
-import { RotateCcw, RotateCw } from "lucide-react";
+import { useRef, useState } from "react";
+import { Layers, MoveHorizontal, RotateCcw, Sparkles } from "lucide-react";
+import { LiquidGenderToggle } from "@/components/ui/liquid-toggle";
 import type { CatalogProduct } from "@/data/catalog";
-import { VENEZUELA_MILITARY_RANKS } from "@/data/militaryRanks";
+import { getMilitaryRank, RankInsignia } from "@/data/militaryRanks";
 import type { JacketCustomization } from "@/components/site/JacketCustomizer";
+import { asset } from "@/lib/utils";
 
-type GenderModel = "man" | "woman";
-type GarmentView = "front" | "back";
+export type GenderModel = "man" | "woman";
+export type TurntableAngle = "front" | "left" | "back" | "right";
 
-function createJacketShape(gender: GenderModel): THREE.Shape {
-  const waist = gender === "woman" ? 0.39 : 0.47;
-  const hip = gender === "woman" ? 0.47 : 0.43;
-  const shape = new THREE.Shape();
-  shape.moveTo(-hip, -0.68);
-  shape.lineTo(hip, -0.68);
-  shape.lineTo(waist, -0.22);
-  shape.lineTo(0.47, 0.42);
-  shape.lineTo(0.58, 0.64);
-  shape.lineTo(0.34, 0.78);
-  shape.lineTo(0.2, 0.69);
-  shape.lineTo(-0.2, 0.69);
-  shape.lineTo(-0.34, 0.78);
-  shape.lineTo(-0.58, 0.64);
-  shape.lineTo(-0.47, 0.42);
-  shape.lineTo(-waist, -0.22);
-  shape.closePath();
-  return shape;
+const ANGLES: { id: TurntableAngle; label: string; deg: number }[] = [
+  { id: "front", label: "Frente", deg: 0 },
+  { id: "left", label: "Manga Izq.", deg: 90 },
+  { id: "back", label: "Espalda", deg: 180 },
+  { id: "right", label: "Manga Der.", deg: 270 },
+];
+
+export function tryOnPhoto(gender: GenderModel, angle: TurntableAngle): string {
+  return asset(`images/tryon/${gender}-${angle}.webp`);
 }
 
-function applyJacketUvs(geometry: THREE.BufferGeometry) {
-  const positions = geometry.getAttribute("position");
-  const uvs = new Float32Array(positions.count * 2);
-  for (let i = 0; i < positions.count; i += 1) {
-    uvs[i * 2] = (positions.getX(i) + 0.58) / 1.16;
-    uvs[i * 2 + 1] = (positions.getY(i) + 0.68) / 1.46;
-  }
-  geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
-}
-
-function drawLogo(
-  ctx: CanvasRenderingContext2D,
-  url: string | null,
-  x: number,
-  y: number,
-  maxWidth: number,
-  maxHeight: number,
-  texture?: THREE.CanvasTexture,
-) {
-  if (!url) return;
-  const image = new Image();
-  image.onload = () => {
-    const scale = Math.min(maxWidth / image.naturalWidth, maxHeight / image.naturalHeight);
-    const width = image.naturalWidth * scale;
-    const height = image.naturalHeight * scale;
-    ctx.drawImage(image, x - width / 2, y - height / 2, width, height);
-    if (texture) texture.needsUpdate = true;
-  };
-  image.src = url;
-}
-
-function makeGarmentTexture(
-  side: GarmentView,
-  customization: JacketCustomization,
-  texture: THREE.CanvasTexture,
-) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 720;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return canvas;
-
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  ctx.strokeStyle = "#dce2e5";
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(46, 99);
-  ctx.lineTo(124, 28);
-  ctx.lineTo(388, 28);
-  ctx.lineTo(466, 99);
-  ctx.moveTo(42, 99);
-  ctx.lineTo(70, 404);
-  ctx.lineTo(84, 682);
-  ctx.lineTo(428, 682);
-  ctx.lineTo(442, 404);
-  ctx.lineTo(470, 99);
-  ctx.moveTo(30, 654);
-  ctx.lineTo(482, 654);
-  ctx.stroke();
-
-  if (side === "front") {
-    // Cierre, costuras de hombro y bolsillos de la chaqueta blanca.
-    ctx.strokeStyle = "#bcc5ca";
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(256, 32);
-    ctx.lineTo(256, 681);
-    ctx.moveTo(120, 29);
-    ctx.lineTo(221, 124);
-    ctx.moveTo(392, 29);
-    ctx.lineTo(291, 124);
-    ctx.moveTo(90, 438);
-    ctx.lineTo(190, 438);
-    ctx.lineTo(190, 560);
-    ctx.moveTo(422, 438);
-    ctx.lineTo(322, 438);
-    ctx.lineTo(322, 560);
-    ctx.stroke();
-    ctx.fillStyle = "#9ca7ad";
-    ctx.beginPath();
-    ctx.arc(265, 380, 5, 0, Math.PI * 2);
-    ctx.fill();
-
-    drawLogo(ctx, customization.leftChest.logoUrl, 354, 255, 78 * customization.leftChest.sizeCm / 8, 78 * customization.leftChest.sizeCm / 8, texture);
-    drawLogo(ctx, customization.rightChest.logoUrl, 159, 258, 70 * customization.rightChest.logoSizeCm / 7, 70 * customization.rightChest.logoSizeCm / 7, texture);
-
-    const rank = VENEZUELA_MILITARY_RANKS.find((item) => item.id === customization.rightChest.rankId);
-    if (rank && rank.id !== "none") {
-      ctx.textAlign = "center";
-      ctx.fillStyle = rank.kind === "star-silver" ? "#7f8a91" : "#aa832b";
-      ctx.font = "bold 19px Arial, sans-serif";
-      ctx.fillText(rank.shortLabel, 160, 207, 150);
-    }
-    if (customization.rightChest.nameText.trim()) {
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#303940";
-      ctx.font = "700 18px Arial, sans-serif";
-      ctx.fillText(customization.rightChest.nameText.trim().toUpperCase(), 160, 300, 168);
-    }
-  } else {
-    // La espalda también se actualiza con ambos logos y los textos elegidos.
-    drawLogo(ctx, customization.back.logoUrl, 256, 170, 220 * customization.back.sizeCm / 25, 190 * customization.back.sizeCm / 25, texture);
-    drawLogo(ctx, customization.back.lowerLogoUrl, 256, 575, 92 * customization.back.lowerSizeCm / 8, 92 * customization.back.lowerSizeCm / 8, texture);
-    ctx.textAlign = "center";
-    ctx.fillStyle = "#303940";
-    ctx.font = `800 ${Math.round(28 * customization.back.sizeCm / 25)}px Arial, sans-serif`;
-    if (customization.back.text.trim()) ctx.fillText(customization.back.text.trim().toUpperCase(), 256, 340, 420);
-    if (customization.back.lowerText.trim()) {
-    ctx.font = `700 ${Math.round(19 * customization.back.lowerSizeCm / 8)}px Arial, sans-serif`;
-      ctx.fillText(customization.back.lowerText.trim().toUpperCase(), 256, 642, 300);
-    }
-  }
-
-  texture.image = canvas;
-  texture.needsUpdate = true;
-  return canvas;
-}
-
-function makeSleeveTexture(
-  sleeve: JacketCustomization["leftSleeve"] | JacketCustomization["rightSleeve"],
-  texture: THREE.CanvasTexture,
-) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 384;
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return canvas;
-
-  if (sleeve.mode === "logo") {
-    drawLogo(ctx, sleeve.logoUrl, 128, 190, 210 * sleeve.logoSizeCm / 7.5, 250 * sleeve.logoSizeCm / 7.5, texture);
-  } else if (sleeve.text.trim()) {
-    ctx.save();
-    ctx.translate(128, 192);
-    const direction = "verticalDir" in sleeve ? sleeve.verticalDir : "up";
-    ctx.rotate(direction === "down" ? Math.PI / 2 : -Math.PI / 2);
-    ctx.fillStyle = "#273139";
-    const textSizeCm = "textSizeCm" in sleeve ? sleeve.textSizeCm : 6;
-    ctx.font = `800 ${Math.round(30 * textSizeCm / 6)}px Arial, sans-serif`;
-    ctx.textAlign = "center";
-    ctx.fillText(sleeve.text.trim().toUpperCase(), 0, 10, 300);
-    ctx.restore();
-  }
-
-  texture.image = canvas;
-  texture.needsUpdate = true;
-  return canvas;
-}
-
-function makeCanvasTexture() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 720;
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  return texture;
-}
-
-function addEllipsoid(
-  group: THREE.Group,
-  geometry: THREE.BufferGeometry,
-  material: THREE.Material,
-  position: [number, number, number],
-  scale: [number, number, number],
-) {
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.position.set(...position);
-  mesh.scale.set(...scale);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  group.add(mesh);
-  return mesh;
-}
-
-function addAvatar(group: THREE.Group, gender: GenderModel, frontMap: THREE.CanvasTexture, backMap: THREE.CanvasTexture, sleeveMaps: [THREE.CanvasTexture, THREE.CanvasTexture]) {
-  const fabric = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.82 });
-  const trim = new THREE.MeshStandardMaterial({ color: "#eef1f2", roughness: 0.72 });
-  const face = new THREE.MeshStandardMaterial({ color: gender === "woman" ? "#dcae91" : "#c99678", roughness: 0.78 });
-  const hair = new THREE.MeshStandardMaterial({ color: gender === "woman" ? "#33251f" : "#3a312d", roughness: 0.9 });
-  const trousers = new THREE.MeshStandardMaterial({ color: "#273039", roughness: 0.95 });
-  const boots = new THREE.MeshStandardMaterial({ color: "#161a1e", roughness: 0.88 });
-  const faceFeatures = new THREE.MeshStandardMaterial({ color: "#443632", roughness: 0.82 });
-
-  // Piernas, cintura, botas y manos para que la prenda se vea puesta en una persona.
-  addEllipsoid(group, new THREE.CapsuleGeometry(0.31, 0.38, 4, 14), trousers, [0, -0.38, 0], [1, 1, 0.62]);
-  for (const x of [-0.18, 0.18]) {
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.14, 0.74, 4, 12), trousers);
-    leg.position.set(x, -0.98, 0);
-    leg.castShadow = true;
-    group.add(leg);
-    const shoe = new THREE.Mesh(new THREE.CapsuleGeometry(0.11, 0.22, 3, 10), boots);
-    shoe.rotation.z = Math.PI / 2;
-    shoe.position.set(x, -1.43, 0.07);
-    group.add(shoe);
-  }
-
-  const jacketShape = createJacketShape(gender);
-  const jacketBody = new THREE.Mesh(
-    new THREE.ExtrudeGeometry(jacketShape, { depth: 0.16, bevelEnabled: true, bevelSegments: 3, steps: 1, bevelSize: 0.035, bevelThickness: 0.035 }),
-    fabric,
-  );
-  jacketBody.position.set(0, 0.94, -0.08);
-  jacketBody.castShadow = true;
-  jacketBody.receiveShadow = true;
-  group.add(jacketBody);
-
-  const frontShape = createJacketShape(gender);
-  const frontGeometry = new THREE.ShapeGeometry(frontShape);
-  applyJacketUvs(frontGeometry);
-  const frontPanel = new THREE.Mesh(frontGeometry, new THREE.MeshStandardMaterial({ map: frontMap, color: "#ffffff", roughness: 0.9, side: THREE.DoubleSide }));
-  frontPanel.position.set(0, 0.94, 0.15);
-  frontPanel.receiveShadow = true;
-  group.add(frontPanel);
-  const backGeometry = new THREE.ShapeGeometry(createJacketShape(gender));
-  applyJacketUvs(backGeometry);
-  const backPanel = new THREE.Mesh(backGeometry, new THREE.MeshStandardMaterial({ map: backMap, color: "#ffffff", roughness: 0.9, side: THREE.DoubleSide }));
-  backPanel.position.set(0, 0.94, -0.15);
-  backPanel.rotation.y = Math.PI;
-  backPanel.receiveShadow = true;
-  group.add(backPanel);
-
-  const sleeves = [-1, 1] as const;
-  sleeves.forEach((side, index) => {
-    const sleeve = new THREE.Mesh(new THREE.CapsuleGeometry(0.155, 0.82, 5, 16), fabric);
-    sleeve.position.set(side * 0.68, 0.91, 0.015);
-    sleeve.rotation.z = side < 0 ? 0.24 : -0.24;
-    sleeve.castShadow = true;
-    sleeve.receiveShadow = true;
-    group.add(sleeve);
-
-    const patch = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.22, 0.27),
-      new THREE.MeshBasicMaterial({ map: sleeveMaps[index], transparent: true, side: THREE.DoubleSide, depthWrite: false }),
-    );
-    patch.position.set(side * 0.66, 1.13, 0.177);
-    patch.rotation.z = side < 0 ? 0.24 : -0.24;
-    group.add(patch);
-
-    const cuff = new THREE.Mesh(new THREE.TorusGeometry(0.128, 0.022, 8, 18), trim);
-    cuff.position.set(side * 0.81, 0.41, 0.04);
-    cuff.rotation.set(Math.PI / 2, 0, side < 0 ? 0.24 : -0.24);
-    group.add(cuff);
-
-    addEllipsoid(group, new THREE.SphereGeometry(1, 18, 14), face, [side * 0.83, 0.22, 0.035], [0.105, 0.145, 0.095]);
-  });
-
-  // Cuello alto, cierre y cuello humano.
-  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.29, 0.16, 28, 1, true), trim);
-  collar.position.set(0, 1.66, 0);
-  collar.castShadow = true;
-  group.add(collar);
-  const zipper = new THREE.Mesh(new THREE.BoxGeometry(0.018, 1.26, 0.015), new THREE.MeshStandardMaterial({ color: "#aeb8be", metalness: 0.18, roughness: 0.58 }));
-  zipper.position.set(0, 0.95, 0.19);
-  group.add(zipper);
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.12, 0.27, 20), face);
-  neck.position.set(0, 1.75, 0);
-  group.add(neck);
-
-  // Cabeza y rasgos sencillos de maniquí 3D. La variante femenina lleva cabello recogido.
-  addEllipsoid(group, new THREE.SphereGeometry(1, 28, 22), face, [0, 2.12, 0.015], gender === "woman" ? [0.235, 0.30, 0.205] : [0.25, 0.31, 0.215]);
-  const cap = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.4), hair);
-  cap.position.set(0, 2.17, 0.015);
-  cap.scale.set(0.255, 0.31, 0.225);
-  group.add(cap);
-  if (gender === "woman") {
-    const bun = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 12), hair);
-    bun.position.set(0, 2.31, -0.18);
-    group.add(bun);
-  } else {
-    cap.scale.set(0.255, 0.22, 0.225);
-    cap.position.y = 2.29;
-  }
-  for (const x of [-0.082, 0.082]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), faceFeatures);
-    eye.position.set(x, 2.16, 0.238);
-    group.add(eye);
-  }
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.033, 12, 10), face);
-  nose.scale.set(0.72, 1.2, 0.8);
-  nose.position.set(0, 2.105, 0.252);
-  group.add(nose);
-
-  // Sombra suave para asentar la figura sobre el fondo blanco.
-  const shadow = new THREE.Mesh(
-    new THREE.CircleGeometry(0.6, 40),
-    new THREE.MeshBasicMaterial({ color: "#78818a", transparent: true, opacity: 0.11, depthWrite: false }),
-  );
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.scale.set(1.4, 0.42, 1);
-  shadow.position.set(0, -1.53, 0);
-  group.add(shadow);
-}
-
-export function JacketTryOn({
-  product,
-  customization,
-  view,
-  onViewChange,
-}: {
+interface Props {
   product: CatalogProduct;
   customization: JacketCustomization;
-  view: GarmentView;
-  onViewChange: (view: GarmentView) => void;
-}) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
-  const rootRef = useRef<THREE.Group | null>(null);
-  const rotationRef = useRef(0);
-  const dragRef = useRef<{ x: number; rotation: number } | null>(null);
-  const texturesRef = useRef<[THREE.CanvasTexture, THREE.CanvasTexture, THREE.CanvasTexture, THREE.CanvasTexture] | null>(null);
-  const [gender, setGender] = useState<GenderModel>("man");
+  gender: GenderModel;
+  onGenderChange: (next: GenderModel) => void;
+  angle: TurntableAngle;
+  onAngleChange: (next: TurntableAngle) => void;
+}
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+/** Escenario principal protagonista del modelo humano giratorio lateralmente (4 vistas reales de estudio:
+ *  Frente · Manga Izq. · Espalda · Manga Der.) con botón deepaksslibra/liquid-toggle (solo íconos Hombre/Mujer),
+ *  giro horizontal con arrastre (inspirado en wireframe-dotted-globe), alternancia Chaqueta Blanca / Mi Diseño
+ *  y previsualización en vivo de logos, nombres, grados militares FANB y proporciones en centímetros. */
+export function JacketTryOn({ product, customization, gender, onGenderChange, angle, onAngleChange }: Props) {
+  const [showDesign, setShowDesign] = useState(false);
+  const [dragDelta, setDragDelta] = useState(0);
+  const dragStartRef = useRef<{ x: number; idx: number } | null>(null);
 
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color("#ffffff");
-    const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 50);
-    camera.position.set(0, 0.43, 7.1);
-    camera.lookAt(0, 0.43, 0);
+  const angleIdx = ANGLES.findIndex((a) => a.id === angle);
+  const rank = getMilitaryRank(customization.rightChest.rankId);
 
-    let renderer: THREE.WebGLRenderer;
-    try {
-      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: "low-power" });
-    } catch {
-      return;
-    }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    rendererRef.current = renderer;
+  // Escalas proporcionales en píxeles relativos (%) para reflejar medidas reales en cm
+  const leftChestW = customization.leftChest.sizeCm === 7 ? "11.5%" : customization.leftChest.sizeCm === 8 ? "13.2%" : "15%";
+  const rightChestLogoW =
+    customization.rightChest.logoSizeCm === 7 ? "11%" : customization.rightChest.logoSizeCm === 8 ? "12.5%" : "14%";
+  const backMainW = customization.back.sizeCm === 21 ? "25%" : customization.back.sizeCm === 25 ? "30%" : "35%";
+  const backLowerW =
+    customization.back.lowerSizeCm === 7 ? "11%" : customization.back.lowerSizeCm === 8 ? "13%" : "15%";
+  const leftSleeveLogoW =
+    customization.leftSleeve.logoSizeCm === 6 ? "12%" : customization.leftSleeve.logoSizeCm === 7.5 ? "14.5%" : "17%";
+  const rightSleeveLogoW =
+    customization.rightSleeve.logoSizeCm === 6 ? "12%" : customization.rightSleeve.logoSizeCm === 7.5 ? "14.5%" : "17%";
 
-    scene.add(new THREE.HemisphereLight("#ffffff", "#e5e8eb", 2.1));
-    const keyLight = new THREE.DirectionalLight("#ffffff", 2.2);
-    keyLight.position.set(-3, 5, 5);
-    keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(512, 512);
-    scene.add(keyLight);
-    const fillLight = new THREE.DirectionalLight("#eef4ff", 0.8);
-    fillLight.position.set(3, 1, -3);
-    scene.add(fillLight);
-
-    const textures = [makeCanvasTexture(), makeCanvasTexture(), makeCanvasTexture(), makeCanvasTexture()] as const;
-    texturesRef.current = [...textures];
-    const root = new THREE.Group();
-    rootRef.current = root;
-    scene.add(root);
-
-    const resize = () => {
-      const width = canvas.clientWidth || 1;
-      const height = canvas.clientHeight || 1;
-      renderer.setSize(width, height, false);
-      camera.aspect = width / height;
-      camera.updateProjectionMatrix();
-    };
-    const resizeObserver = new ResizeObserver(resize);
-    resizeObserver.observe(canvas);
-    resize();
-
-    let frame = 0;
-    const animate = () => {
-      frame = requestAnimationFrame(animate);
-      root.rotation.y += (rotationRef.current - root.rotation.y) * 0.16;
-      renderer.render(scene, camera);
-    };
-    animate();
-
-    return () => {
-      cancelAnimationFrame(frame);
-      resizeObserver.disconnect();
-      root.traverse((object) => {
-        if (object instanceof THREE.Mesh) {
-          object.geometry.dispose();
-          const materials = Array.isArray(object.material) ? object.material : [object.material];
-          materials.forEach((material) => material.dispose());
-        }
-      });
-      textures.forEach((texture) => texture.dispose());
-      renderer.dispose();
-      rendererRef.current = null;
-      rootRef.current = null;
-      texturesRef.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    const root = rootRef.current;
-    const textures = texturesRef.current;
-    if (!root || !textures) return;
-    root.traverse((object) => {
-      if (object instanceof THREE.Mesh) {
-        object.geometry.dispose();
-        const materials = Array.isArray(object.material) ? object.material : [object.material];
-        materials.forEach((material) => material.dispose());
-      }
-    });
-    root.clear();
-    addAvatar(root, gender, textures[0], textures[1], [textures[2], textures[3]]);
-  }, [gender]);
-
-  useEffect(() => {
-    const textures = texturesRef.current;
-    if (!textures) return;
-    makeGarmentTexture("front", customization, textures[0]);
-    makeGarmentTexture("back", customization, textures[1]);
-    makeSleeveTexture(customization.leftSleeve, textures[2]);
-    makeSleeveTexture(customization.rightSleeve, textures[3]);
-  }, [customization]);
-
-  useEffect(() => {
-    rotationRef.current = view === "front" ? 0 : Math.PI;
-  }, [view]);
-
-  const rotate = (step: number) => {
-    rotationRef.current += step;
-    const nextView = Math.cos(rotationRef.current) < 0 ? "back" : "front";
-    if (nextView !== view) onViewChange(nextView);
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragStartRef.current = { x: e.clientX, idx: angleIdx };
+    setDragDelta(0);
   };
 
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragStartRef.current) return;
+    const dx = e.clientX - dragStartRef.current.x;
+    setDragDelta(dx);
+    // Cada 68px de arrastre horizontal gira 90° hacia el siguiente ángulo lateral
+    const steps = Math.trunc(dx / 68);
+    if (steps !== 0) {
+      const nextIdx = (((dragStartRef.current.idx - steps) % 4) + 4) % 4;
+      if (ANGLES[nextIdx].id !== angle) {
+        onAngleChange(ANGLES[nextIdx].id);
+        dragStartRef.current = { x: e.clientX, idx: nextIdx };
+        setDragDelta(0);
+      }
+    }
+  };
+
+  const handlePointerUp = () => {
+    dragStartRef.current = null;
+    setDragDelta(0);
+  };
+
+  const stepAngle = (delta: number) => {
+    const nextIdx = (((angleIdx + delta) % 4) + 4) % 4;
+    onAngleChange(ANGLES[nextIdx].id);
+  };
+
+  // Pequeña inclinación sutil horizontal durante el arrastre para sensación táctil 3D fluida
+  const tiltY = Math.max(-10, Math.min(10, dragDelta * 0.14));
+  const currentDeg = ANGLES[angleIdx]?.deg ?? 0;
+
+  const isDesignCard = showDesign && angle === "front" && Boolean(product.frontImage);
+
   return (
-    <section className="w-full overflow-hidden rounded-2xl border border-neutral-200 bg-white text-neutral-900 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 px-3 py-2.5">
-        <div>
-          <span className="block text-[10px] font-bold uppercase tracking-[0.15em] text-neutral-500">Prueba virtual · modelo 3D</span>
-          <span className="block truncate text-[11px] font-semibold text-neutral-800">{product.code} · {product.name}</span>
+    <div
+      className={`relative flex h-full min-h-[540px] flex-col overflow-hidden rounded-[28px] border border-white/14 shadow-2xl transition-colors duration-300 lg:h-[676px] ${
+        isDesignCard ? "bg-white" : "bg-[#cccfd3]"
+      }`}
+    >
+      {/* Barra superior flotante: Liquid Toggle Hombre/Mujer (sin nombres) + alternancia Modelo / Mi Diseño */}
+      <div className="absolute inset-x-3.5 top-3.5 z-30 flex flex-wrap items-center justify-between gap-2">
+        <LiquidGenderToggle
+          value={gender}
+          onChange={(g) => {
+            setShowDesign(false);
+            onGenderChange(g);
+          }}
+        />
+
+        {product.frontImage && (
+          <button
+            type="button"
+            onClick={() => {
+              if (!showDesign && angle !== "front") onAngleChange("front");
+              setShowDesign((v) => !v);
+            }}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[11px] font-bold backdrop-blur-xl transition ${
+              isDesignCard
+                ? "border-[#c5ff33] bg-[#0b0c0e]/92 text-[#c5ff33] shadow-[0_0_18px_rgba(197,255,51,0.3)]"
+                : "border-black/15 bg-white/88 text-neutral-900 hover:bg-white"
+            }`}
+          >
+            {isDesignCard ? <Sparkles className="size-3.5" /> : <Layers className="size-3.5" />}
+            <span>{isDesignCard ? `Ver modelo · ${product.name}` : "Ver mi diseño"}</span>
+          </button>
+        )}
+      </div>
+
+      {/* Escenario fotográfico giratorio lateralmente (arrastre horizontal) */}
+      <div
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        className="relative flex flex-1 cursor-grab items-center justify-center overflow-hidden select-none touch-pan-y active:cursor-grabbing"
+        style={{ perspective: "1100px" }}
+      >
+        <div
+          className="relative h-full w-full max-w-[500px] transition-transform duration-150 ease-out"
+          style={{ transform: `rotateY(${tiltY}deg)` }}
+        >
+          {/* Las 4 vistas reales precargadas para giro lateral instantáneo con bordes fundidos al estudio */}
+          {ANGLES.map((a) => (
+            <img
+              key={`${gender}-${a.id}`}
+              src={tryOnPhoto(gender, a.id)}
+              alt={`Vista ${a.label}`}
+              draggable={false}
+              style={{
+                maskImage: "linear-gradient(90deg, transparent 0%, black 5%, black 95%, transparent 100%)",
+                WebkitMaskImage: "linear-gradient(90deg, transparent 0%, black 5%, black 95%, transparent 100%)",
+              }}
+              className={`pointer-events-none absolute inset-0 h-full w-full object-contain object-bottom transition-opacity duration-250 ${
+                !isDesignCard && a.id === angle ? "opacity-100" : "opacity-0"
+              }`}
+            />
+          ))}
+
+          {/* Vista 4K nítida del diseño elegido con personalización en vivo (sin recortes artificiales) */}
+          {isDesignCard && product.frontImage && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-8 pt-16 pb-14">
+              <img
+                src={product.frontImage}
+                alt={`Diseño ${product.name}`}
+                draggable={false}
+                className="max-h-full max-w-full object-contain drop-shadow-[0_18px_28px_rgba(0,0,0,0.14)]"
+              />
+            </div>
+          )}
+
+          {/* ================= CAPAS INTERACTIVAS EN VIVO (5 ZONAS PROPORCIONALES) ================= */}
+
+          {/* 1. VISTA FRENTE: Pecho Izquierdo (lado derecho visual) + Pecho Derecho (lado izquierdo visual) */}
+          {angle === "front" && (
+            <div className="pointer-events-none absolute inset-0 z-20">
+              {/* Pecho Izquierdo del usuario → derecha de la foto */}
+              {customization.leftChest.logoUrl && (
+                <div
+                  className="absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center"
+                  style={{
+                    left: isDesignCard ? "62%" : gender === "woman" ? "58.5%" : "60%",
+                    top: isDesignCard ? "41%" : gender === "woman" ? "46.5%" : "44%",
+                    width: leftChestW,
+                    aspectRatio: "1 / 1",
+                  }}
+                >
+                  <img
+                    src={customization.leftChest.logoUrl}
+                    alt="Logo pecho izquierdo"
+                    className="max-h-full max-w-full object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]"
+                  />
+                </div>
+              )}
+
+              {/* Pecho Derecho del usuario → izquierda de la foto: Grado FANB + Nombre (1,3 cm) + Logo opcional */}
+              <div
+                className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 text-center"
+                style={{
+                  left: isDesignCard ? "38%" : gender === "woman" ? "41.5%" : "40%",
+                  top: isDesignCard ? "41%" : gender === "woman" ? "46.5%" : "44%",
+                  width: "19%",
+                }}
+              >
+                {rank.id !== "none" && (
+                  <div className="mb-0.5 flex items-center justify-center rounded bg-black/75 px-1.5 py-0.5 shadow-sm">
+                    <RankInsignia rankId={rank.id} iconSize={12} />
+                  </div>
+                )}
+                {customization.rightChest.nameText.trim() && (
+                  <span
+                    className={`max-w-full truncate rounded px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.06em] sm:text-[11px] ${
+                      isDesignCard ? "bg-black/72 text-white shadow-xs" : "text-neutral-900"
+                    }`}
+                  >
+                    {customization.rightChest.nameText.trim()}
+                  </span>
+                )}
+                {customization.rightChest.logoUrl && (
+                  <div style={{ width: rightChestLogoW, minWidth: "34px" }} className="mt-1">
+                    <img
+                      src={customization.rightChest.logoUrl}
+                      alt="Logo pecho derecho"
+                      className="mx-auto max-h-12 max-w-full object-contain drop-shadow"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* 2. VISTA ESPALDA: Principal (21–29 cm) + Inferior (7–9 cm) */}
+          {angle === "back" && (
+            <div className="pointer-events-none absolute inset-0 z-20">
+              {(customization.back.logoUrl || customization.back.text.trim()) && (
+                <div
+                  className="absolute left-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1 text-center"
+                  style={{
+                    top: gender === "woman" ? "50%" : "47.5%",
+                    width: backMainW,
+                  }}
+                >
+                  {customization.back.logoUrl && (
+                    <img
+                      src={customization.back.logoUrl}
+                      alt="Logo espalda"
+                      className="max-h-36 max-w-full object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.28)]"
+                    />
+                  )}
+                  {customization.back.text.trim() && (
+                    <span className="max-w-full break-words text-[13px] font-black uppercase leading-tight tracking-[0.06em] text-neutral-900 sm:text-[15px]">
+                      {customization.back.text.trim()}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {(customization.back.lowerLogoUrl || customization.back.lowerText.trim()) && (
+                <div
+                  className="absolute left-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 text-center"
+                  style={{
+                    top: gender === "woman" ? "74.5%" : "72.5%",
+                    width: backLowerW,
+                  }}
+                >
+                  {customization.back.lowerLogoUrl && (
+                    <img
+                      src={customization.back.lowerLogoUrl}
+                      alt="Logo espalda inferior"
+                      className="max-h-12 max-w-full object-contain drop-shadow"
+                    />
+                  )}
+                  {customization.back.lowerText.trim() && (
+                    <span className="text-[9.5px] font-extrabold uppercase tracking-[0.1em] text-neutral-800">
+                      {customization.back.lowerText.trim()}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 3. VISTA MANGA IZQUIERDA */}
+          {angle === "left" && (
+            <div className="pointer-events-none absolute inset-0 z-20">
+              {customization.leftSleeve.mode === "logo" && customization.leftSleeve.logoUrl && (
+                <div
+                  className="absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center"
+                  style={{
+                    left: gender === "woman" ? "55%" : "57%",
+                    top: gender === "woman" ? "39%" : "45%",
+                    width: leftSleeveLogoW,
+                  }}
+                >
+                  <img
+                    src={customization.leftSleeve.logoUrl}
+                    alt="Bandera o logo manga izquierda"
+                    className="max-h-20 max-w-full object-contain drop-shadow"
+                  />
+                </div>
+              )}
+              {customization.leftSleeve.mode === "text" && customization.leftSleeve.text.trim() && (
+                <div
+                  className="absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center"
+                  style={{
+                    left: gender === "woman" ? "54%" : "56%",
+                    top: gender === "woman" ? "55%" : "58%",
+                  }}
+                >
+                  <span
+                    className="whitespace-nowrap font-black uppercase tracking-[0.16em] text-neutral-900"
+                    style={{
+                      fontSize:
+                        customization.leftSleeve.textSizeCm === 5
+                          ? "13px"
+                          : customization.leftSleeve.textSizeCm === 6
+                            ? "16px"
+                            : "19px",
+                      writingMode: "vertical-rl",
+                      transform: customization.leftSleeve.verticalDir === "down" ? "rotate(0deg)" : "rotate(180deg)",
+                    }}
+                  >
+                    {customization.leftSleeve.text.trim()}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 4. VISTA MANGA DERECHA */}
+          {angle === "right" && (
+            <div className="pointer-events-none absolute inset-0 z-20">
+              {customization.rightSleeve.mode === "logo" && customization.rightSleeve.logoUrl && (
+                <div
+                  className="absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center"
+                  style={{
+                    left: gender === "woman" ? "45%" : "43%",
+                    top: gender === "woman" ? "39%" : "45%",
+                    width: rightSleeveLogoW,
+                  }}
+                >
+                  <img
+                    src={customization.rightSleeve.logoUrl}
+                    alt="Bandera o logo manga derecha"
+                    className="max-h-20 max-w-full object-contain drop-shadow"
+                  />
+                </div>
+              )}
+              {customization.rightSleeve.mode === "text" && customization.rightSleeve.text.trim() && (
+                <div
+                  className="absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center"
+                  style={{
+                    left: gender === "woman" ? "46%" : "44%",
+                    top: gender === "woman" ? "55%" : "58%",
+                  }}
+                >
+                  <span
+                    className="whitespace-nowrap font-black uppercase tracking-[0.16em] text-neutral-900"
+                    style={{
+                      fontSize:
+                        customization.rightSleeve.textSizeCm === 5
+                          ? "13px"
+                          : customization.rightSleeve.textSizeCm === 6
+                            ? "16px"
+                            : "19px",
+                      writingMode: "vertical-rl",
+                      transform: customization.rightSleeve.verticalDir === "down" ? "rotate(0deg)" : "rotate(180deg)",
+                    }}
+                  >
+                    {customization.rightSleeve.text.trim()}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
         </div>
-        <div className="flex items-center gap-1 rounded-full bg-neutral-100 p-1">
-          {(["man", "woman"] as const).map((type) => (
+
+        {/* Órbita punteada horizontal discreta (inspirada en wireframe-dotted-globe) indicando giro lateral 360° */}
+        {!isDesignCard && (
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-x-8 bottom-16 z-10 flex flex-col items-center"
+          >
+            <svg viewBox="0 0 360 32" className="h-7 w-full max-w-[300px] opacity-65">
+              <ellipse
+                cx="180"
+                cy="16"
+                rx="168"
+                ry="11"
+                fill="none"
+                stroke="#0c0e10"
+                strokeWidth="1.5"
+                strokeDasharray="3 5"
+              />
+              <circle
+                cx={180 + Math.sin((currentDeg * Math.PI) / 180) * 168}
+                cy={16 + Math.cos((currentDeg * Math.PI) / 180) * 11}
+                r="4.5"
+                fill="#c5ff33"
+                stroke="#0c0e10"
+                strokeWidth="1.5"
+              />
+            </svg>
+          </div>
+        )}
+      </div>
+
+      {/* Barra inferior de control lateral 360° */}
+      <div className="relative z-30 flex flex-wrap items-center justify-between gap-2 border-t border-black/10 bg-[#0b0c0e]/92 px-3.5 py-2.5 text-white backdrop-blur-xl">
+        <div className="flex items-center gap-1.5 text-[10.5px] font-medium text-white/70">
+          <MoveHorizontal className="size-3.5 text-[#c5ff33]" />
+          <span>Arrastra lateralmente ({currentDeg}°)</span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1">
+          {ANGLES.map((a) => (
             <button
-              key={type}
+              key={a.id}
               type="button"
-              onClick={() => setGender(type)}
-              aria-label={type === "man" ? "Ver modelo masculino 3D" : "Ver modelo femenino 3D"}
-              aria-pressed={gender === type}
-              className={`rounded-full px-2.5 py-1 text-[10px] font-semibold transition ${gender === type ? "bg-neutral-950 text-white shadow-sm" : "text-neutral-600 hover:bg-white"}`}
+              onClick={() => onAngleChange(a.id)}
+              className={`rounded-full px-2.5 py-1 text-[10.5px] font-bold transition ${
+                angle === a.id
+                  ? "bg-[#c5ff33] text-black shadow-xs"
+                  : "bg-white/[0.08] text-white/75 hover:bg-white/15 hover:text-white"
+              }`}
             >
-              {type === "man" ? "Hombre" : "Mujer"}
+              {a.label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => stepAngle(1)}
+            aria-label="Girar 90 grados"
+            title="Girar 90°"
+            className="ml-0.5 grid size-7 place-items-center rounded-full border border-white/15 text-white/75 transition hover:border-[#c5ff33] hover:text-[#c5ff33]"
+          >
+            <RotateCcw className="size-3.5" />
+          </button>
         </div>
       </div>
-      <div className="relative h-[320px] bg-white sm:h-[360px]">
-        <canvas
-          ref={canvasRef}
-          aria-label={`${gender === "man" ? "Modelo masculino" : "Modelo femenino"} 3D con chaqueta blanca personalizable`}
-          className="block h-full w-full touch-none cursor-grab active:cursor-grabbing"
-          onPointerDown={(event) => {
-            dragRef.current = { x: event.clientX, rotation: rotationRef.current };
-            event.currentTarget.setPointerCapture(event.pointerId);
-          }}
-          onPointerMove={(event) => {
-            if (!dragRef.current) return;
-            rotationRef.current = dragRef.current.rotation + (event.clientX - dragRef.current.x) * 0.012;
-          }}
-          onPointerUp={() => {
-            dragRef.current = null;
-            onViewChange(Math.cos(rotationRef.current) < 0 ? "back" : "front");
-          }}
-          onPointerCancel={() => { dragRef.current = null; }}
-        />
-        <div className="absolute inset-x-0 bottom-2 flex items-center justify-center gap-2">
-          <button type="button" onClick={() => rotate(-Math.PI / 3)} aria-label="Girar modelo a la izquierda" className="grid size-8 place-items-center rounded-full border border-neutral-200 bg-white/95 text-neutral-700 shadow-sm transition hover:border-neutral-500 hover:text-black"><RotateCcw className="size-3.5" /></button>
-          <span className="rounded-full bg-white/95 px-2.5 py-1 text-[9px] font-medium text-neutral-500 shadow-sm">Arrastra para ver frente y espalda</span>
-          <button type="button" onClick={() => rotate(Math.PI / 3)} aria-label="Girar modelo a la derecha" className="grid size-8 place-items-center rounded-full border border-neutral-200 bg-white/95 text-neutral-700 shadow-sm transition hover:border-neutral-500 hover:text-black"><RotateCw className="size-3.5" /></button>
-        </div>
-      </div>
-      <div className="border-t border-neutral-100 px-3 py-2 text-center text-[10px] text-neutral-500">
-        Chaqueta blanca · los logos y textos se actualizan mientras los editas
-      </div>
-    </section>
+    </div>
   );
+}
+
+function loadImg(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    if (!src) return resolve(null);
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+/** Genera montajes fotográficos reales (JPEG DataURL) del modelo elegido con los logos y textos aplicados
+ *  para incrustarlos automáticamente en la Ficha Técnica PDF final. */
+export async function renderModelMontagesForPdf(
+  gender: GenderModel,
+  customization: JacketCustomization,
+): Promise<Partial<Record<TurntableAngle, string>>> {
+  const rank = getMilitaryRank(customization.rightChest.rankId);
+  const anglesToRender: TurntableAngle[] = ["front", "back"];
+  if (customization.leftSleeve.logoUrl || customization.leftSleeve.text.trim()) {
+    anglesToRender.push("left");
+  }
+  if (customization.rightSleeve.logoUrl || customization.rightSleeve.text.trim()) {
+    anglesToRender.push("right");
+  }
+
+  const out: Partial<Record<TurntableAngle, string>> = {};
+  const W = 420;
+  const H = 560;
+
+  for (const ang of anglesToRender) {
+    const base = await loadImg(tryOnPhoto(gender, ang));
+    if (!base) continue;
+    const c = document.createElement("canvas");
+    c.width = W;
+    c.height = H;
+    const ctx = c.getContext("2d");
+    if (!ctx) continue;
+
+    ctx.fillStyle = "#cfd4da";
+    ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(base, 0, 0, W, H);
+
+    const drawCenteredImg = async (url: string | null, cx: number, cy: number, maxW: number, maxH: number) => {
+      if (!url) return;
+      const im = await loadImg(url);
+      if (!im) return;
+      const s = Math.min(maxW / Math.max(1, im.naturalWidth), maxH / Math.max(1, im.naturalHeight));
+      const dw = im.naturalWidth * s;
+      const dh = im.naturalHeight * s;
+      ctx.drawImage(im, cx - dw / 2, cy - dh / 2, dw, dh);
+    };
+
+    if (ang === "front") {
+      const lcS = (customization.leftChest.sizeCm / 8) * 56;
+      await drawCenteredImg(customization.leftChest.logoUrl, W * (gender === "woman" ? 0.585 : 0.6), H * (gender === "woman" ? 0.465 : 0.44), lcS, lcS);
+
+      const rx = W * (gender === "woman" ? 0.415 : 0.4);
+      const ry = H * (gender === "woman" ? 0.465 : 0.44);
+      ctx.textAlign = "center";
+      if (rank.id !== "none") {
+        ctx.fillStyle = "#111318";
+        ctx.fillRect(rx - 36, ry - 26, 72, 16);
+        ctx.fillStyle = "#facc15";
+        ctx.font = "bold 9px Arial, sans-serif";
+        ctx.fillText(rank.shortLabel.slice(0, 14), rx, ry - 15);
+      }
+      if (customization.rightChest.nameText.trim()) {
+        ctx.fillStyle = "#111318";
+        ctx.font = "800 11px Arial, sans-serif";
+        ctx.fillText(customization.rightChest.nameText.trim().toUpperCase().slice(0, 18), rx, ry + 2);
+      }
+      const rcS = (customization.rightChest.logoSizeCm / 7) * 46;
+      await drawCenteredImg(customization.rightChest.logoUrl, rx, ry + 28, rcS, rcS);
+    } else if (ang === "back") {
+      const bmS = (customization.back.sizeCm / 25) * 124;
+      await drawCenteredImg(customization.back.logoUrl, W * 0.5, H * 0.46, bmS, bmS);
+      if (customization.back.text.trim()) {
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#111318";
+        ctx.font = `800 ${Math.round((customization.back.sizeCm / 25) * 16)}px Arial, sans-serif`;
+        ctx.fillText(customization.back.text.trim().toUpperCase().slice(0, 26), W * 0.5, H * 0.57);
+      }
+      const blS = (customization.back.lowerSizeCm / 8) * 52;
+      await drawCenteredImg(customization.back.lowerLogoUrl, W * 0.5, H * 0.72, blS, blS);
+      if (customization.back.lowerText.trim()) {
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#111318";
+        ctx.font = "700 10px Arial, sans-serif";
+        ctx.fillText(customization.back.lowerText.trim().toUpperCase().slice(0, 22), W * 0.5, H * 0.76);
+      }
+    } else if (ang === "left") {
+      const sl = customization.leftSleeve;
+      if (sl.mode === "logo") {
+        const s = (sl.logoSizeCm / 7.5) * 64;
+        await drawCenteredImg(sl.logoUrl, W * 0.56, H * 0.44, s, s);
+      } else if (sl.text.trim()) {
+        ctx.save();
+        ctx.translate(W * 0.56, H * 0.57);
+        ctx.rotate(sl.verticalDir === "down" ? Math.PI / 2 : -Math.PI / 2);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#111318";
+        ctx.font = `800 ${Math.round((sl.textSizeCm / 6) * 16)}px Arial, sans-serif`;
+        ctx.fillText(sl.text.trim().toUpperCase().slice(0, 20), 0, 5);
+        ctx.restore();
+      }
+    } else if (ang === "right") {
+      const sr = customization.rightSleeve;
+      if (sr.mode === "logo") {
+        const s = (sr.logoSizeCm / 7.5) * 64;
+        await drawCenteredImg(sr.logoUrl, W * 0.44, H * 0.44, s, s);
+      } else if (sr.text.trim()) {
+        ctx.save();
+        ctx.translate(W * 0.44, H * 0.57);
+        ctx.rotate(sr.verticalDir === "down" ? Math.PI / 2 : -Math.PI / 2);
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#111318";
+        ctx.font = `800 ${Math.round((sr.textSizeCm / 6) * 16)}px Arial, sans-serif`;
+        ctx.fillText(sr.text.trim().toUpperCase().slice(0, 20), 0, 5);
+        ctx.restore();
+      }
+    }
+
+    // Etiqueta discreta inferior con ángulo
+    ctx.fillStyle = "rgba(10,12,14,0.82)";
+    ctx.fillRect(0, H - 28, W, 28);
+    ctx.fillStyle = "#c5ff33";
+    ctx.font = "bold 11px Arial, sans-serif";
+    ctx.textAlign = "center";
+    const lbl = ANGLES.find((x) => x.id === ang)?.label.toUpperCase() ?? ang.toUpperCase();
+    ctx.fillText(`VISTA ${lbl} · MONTAJE DE REFERENCIA`, W / 2, H - 10);
+
+    out[ang] = c.toDataURL("image/jpeg", 0.88);
+  }
+  return out;
 }

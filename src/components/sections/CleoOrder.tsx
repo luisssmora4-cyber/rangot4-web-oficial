@@ -1,10 +1,22 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUp, CalendarDays, Check, FileDown, Minus, Palette, Plus, ShoppingBag, Trash2 } from "lucide-react";
+import { Check, FileDown, Minus, Palette, Plus, ShoppingBag, Sparkles, Trash2 } from "lucide-react";
 import { StarButton } from "@/components/ui/star-button";
 import { Typed, mdSegs } from "@/components/site/Typed";
-import { CleoDotOrb } from "@/components/site/CleoDotOrb";
 import { INITIAL_CUSTOMIZATION, JacketCustomizer, type JacketCustomization } from "@/components/site/JacketCustomizer";
+import {
+  JacketTryOn,
+  renderModelMontagesForPdf,
+  type GenderModel,
+  type TurntableAngle,
+} from "@/components/site/JacketTryOn";
+import {
+  ProductionCalendar,
+  addBusinessDaysISO,
+  formatDateShortVE,
+  isBusinessDayISO,
+  nextBusinessDayISO,
+} from "@/components/site/ProductionCalendar";
 import { PdfSignatureWorkflow, type PdfWorkflowStage } from "@/components/site/PdfSignatureWorkflow";
 import { useCart } from "@/context/CartContext";
 import {
@@ -16,25 +28,10 @@ import {
 } from "@/data/catalog";
 import { waLink } from "@/data/site";
 import { preloadOrderPdfImages, type OrderPdfData, type SignaturePayload } from "@/lib/orderPdf";
-import { useInView, useVisible } from "@/hooks/useInView";
+import { useInView } from "@/hooks/useInView";
 import { useBcvRate } from "@/hooks/useBcvRate";
 
-interface ChatMsg {
-  id: number;
-  role: "cleo" | "user";
-  text: string;
-  suggestedSize?: string;
-  suggestColorPanel?: boolean;
-}
-
-const QUICK_CHIPS = [
-  "Mido 1.76 y peso 78 kg, ¿qué talla soy?",
-  "¿Puedo cambiar el tono de color?",
-  "¿Trabajan tallas de niños?",
-  "¿Hasta cuántas prendas hacen por lote?",
-];
-
-/** Motor inteligente de respuestas de C.L.E.O. (tallas, colores aprobados y producción) */
+/** Motor inteligente de respuestas de C.L.E.O. (consumido globalmente por CleoFloating) */
 export function cleoReply(raw: string): { text: string; suggestedSize?: string; suggestColorPanel?: boolean } {
   const t = raw.toLowerCase();
 
@@ -63,27 +60,27 @@ export function cleoReply(raw: string): { text: string; suggestedSize?: string; 
     }
 
     return {
-      text: `Con ${cm} cm y ~${kg} kg tu talla ideal RangoT4 es **${size}**${holgado ? " (corte holgado)" : " (ajuste cómodo)"}. Si la usarás sobre uniforme grueso, sube una talla. ¿La aplico al formulario?`,
+      text: `Con ${cm} cm y ~${kg} kg tu talla ideal RangoT4 es **${size}**${holgado ? " (corte holgado)" : " (ajuste cómodo)"}. Ya la dejé marcada como sugerida en tu formulario de Pedido. Si la usarás sobre uniforme grueso, sube una talla.`,
       suggestedSize: size,
     };
   }
 
   if (/color|tono|azul|verde|negro|arena|paleta|cambiar/.test(t)) {
     return {
-      text: "Cada prenda tiene su paleta oficial de sublimación bloqueada por defecto para fidelidad de impresión, pero puedes abrir **Cambiar colores** en el formulario de la derecha y elegir entre los tonos aprobados de esa misma familia para tu pedido.",
+      text: "Cada prenda tiene su paleta oficial de sublimación calibrada para fidelidad de impresión, y puedes abrir **Cambiar colores** en el formulario de Pedido para elegir entre los tonos aprobados de esa misma familia cromática.",
       suggestColorPanel: true,
     };
   }
 
   if (/niñ|chamo|infantil|junior/.test(t)) {
     return {
-      text: "Sí, confeccionamos tallas infantiles de la **6 a la 16** en la misma tela micro-ripstop sublimada 4K. Ya puedes marcarlas tanto en el catálogo como en tu formulario.",
+      text: "Sí, confeccionamos tallas infantiles de la **6 a la 16** en la misma tela micro-ripstop sublimada 4K. Puedes elegirlas tanto en el catálogo como en tu ficha de pedido.",
     };
   }
 
   if (/cu[aá]nt|lote|mayor|5000|5\.000|empresa|m[ií]nimo/.test(t)) {
     return {
-      text: "Trabajamos desde **1 sola unidad** hasta lotes institucionales de **5.000 prendas por modelo**. Puedes ajustar las cantidades exactas y las 5 zonas de logos en el formulario de la derecha.",
+      text: "Trabajamos desde **1 sola unidad** hasta lotes institucionales de **5.000 prendas por modelo**. Puedes definir las cantidades exactas y las 5 zonas de personalización en la sección de Pedido.",
     };
   }
 
@@ -94,79 +91,26 @@ export function cleoReply(raw: string): { text: string; suggestedSize?: string; 
   }
 
   return {
-    text: "Puedo calcular tu talla exacta si me pasas tu estatura y peso, guiarte para cambiar tonos permitidos de tu prenda, o ayudarte con las 5 zonas de personalización del formulario.",
+    text: "¡Con gusto te ayudo! Puedo calcular tu talla exacta si me pasas tu estatura y peso, guiarte con precios BCV, tonos permitidos o conectarte directo con Juan para cotizaciones grandes.",
   };
 }
 
 function fmtUSD(v: number) {
-  return `$${v.toFixed(2).replace(".", ",")}`;
+  return `$${v.toFixed(2).replace(".", ",")} BCV`;
 }
 
 function fmtBs(usd: number, rate: number | null) {
-  return rate ? `Bs. ${new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(usd * rate)}` : "BCV al confirmar";
+  return rate
+    ? `Bs. ${new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(usd * rate)}`
+    : "Tasa BCV al confirmar";
 }
 
-const localISODate = (date = new Date()) => {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-};
-
-function easterSunday(year: number) {
-  const a = year % 19;
-  const b = Math.floor(year / 100);
-  const c = year % 100;
-  const d = Math.floor(b / 4);
-  const e = b % 4;
-  const f = Math.floor((b + 8) / 25);
-  const g = Math.floor((b - f + 1) / 3);
-  const h = (19 * a + b - d - g + 15) % 30;
-  const i = Math.floor(c / 4);
-  const k = c % 4;
-  const l = (32 + 2 * e + 2 * i - h - k) % 7;
-  const m = Math.floor((a + 11 * h + 22 * l) / 451);
-  const month = Math.floor((h + l - 7 * m + 114) / 31);
-  const day = ((h + l - 7 * m + 114) % 31) + 1;
-  return new Date(year, month - 1, day);
-}
-
-function isBusinessDay(value: string) {
-  if (!value) return false;
-  const date = new Date(`${value}T12:00:00`);
-  if (Number.isNaN(date.getTime()) || date.getDay() === 0 || date.getDay() === 6) return false;
-  const year = date.getFullYear();
-  const easter = easterSunday(year);
-  const holidays = new Set(["01-01", "02-12", "04-19", "06-24", "07-05", "07-24", "10-12", "12-24", "12-25", "12-31"]);
-  for (const offset of [-48, -47, -3, -2]) {
-    const movable = new Date(easter);
-    movable.setDate(movable.getDate() + offset);
-    if (localISODate(movable) === value) return false;
-  }
-  return !holidays.has(value.slice(5));
-}
-
-function addBusinessDays(from: string, days: number) {
-  const date = new Date(`${from}T12:00:00`);
-  let count = 0;
-  while (count < days) {
-    date.setDate(date.getDate() + 1);
-    if (isBusinessDay(localISODate(date))) count += 1;
-  }
-  return localISODate(date);
-}
-
-function dateLabel(value: string) {
-  if (!value) return "Por definir";
-  return new Date(`${value}T12:00:00`).toLocaleDateString("es-VE", { day: "2-digit", month: "long", year: "numeric" });
-}
-
-/** 7 · C.L.E.O. (monocromático negro/gris, centrado al inicio → orbe de puntos pensando → chat fluido)
- *  + Formulario Avanzado scrollable internamente con facturación agrupada, paleta de sublimación con tonos permitidos,
- *  personalizador interactivo de 5 zonas con maqueta en vivo, generación PDF con ThinkingOrb y firma digital. */
+/** 7 · Escenario Protagonista del Modelo Giratorio Lateralmente (SOLO a la izquierda, máximo énfasis)
+ *  + Formulario Avanzado scrollable internamente a la derecha con facturación agrupada, paleta de sublimación,
+ *  personalizador interactivo de 5 zonas sincronizado con el modelo, calendario visual de inicio/entrega,
+ *  generación PDF con montajes reales por ángulo + ThinkingOrb y firma digital. */
 export function CleoOrder() {
   const [ref, seen] = useInView<HTMLElement>(0.15);
-  const visible = useVisible(ref);
   const { value: bcvRate, updatedAt: bcvUpdatedAt } = useBcvRate();
   const {
     items,
@@ -178,18 +122,13 @@ export function CleoOrder() {
     totalAmount,
     selectedTexture,
     recommendedSize,
-    setRecommendedSize,
     colorOverrides,
     setModelColorOverride,
   } = useCart();
 
-  // === ESTADO DE C.L.E.O. (centrado inicial → fase pensando mapa de puntos → chat activo) ===
-  const [chatStarted, setChatStarted] = useState(false);
-  const [thinking, setThinking] = useState(false);
-  const [messages, setMessages] = useState<ChatMsg[]>([]);
-  const [input, setInput] = useState("");
-  const taRef = useRef<HTMLTextAreaElement>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  // === ESCENARIO PROTAGONISTA IZQUIERDO (HOMBRE / MUJER + GIRO LATERAL 360°) ===
+  const [modelGender, setModelGender] = useState<GenderModel>("man");
+  const [modelAngle, setModelAngle] = useState<TurntableAngle>("front");
 
   // === ESTADO DEL FORMULARIO AVANZADO ===
   const [clientKind, setClientKind] = useState<"Personal" | "Empresa">("Personal");
@@ -204,9 +143,8 @@ export function CleoOrder() {
   const [customization, setCustomization] = useState<JacketCustomization>(INITIAL_CUSTOMIZATION);
   const [notes, setNotes] = useState("");
   const [formErr, setFormErr] = useState("");
-  const [dateErr, setDateErr] = useState("");
-  const [productionStart, setProductionStart] = useState(() => localISODate());
-  const [requestedDelivery, setRequestedDelivery] = useState(() => addBusinessDays(localISODate(), 10));
+  const [productionStart, setProductionStart] = useState(() => nextBusinessDayISO());
+  const [requestedDelivery, setRequestedDelivery] = useState(() => addBusinessDaysISO(nextBusinessDayISO(), 10));
 
   // === FLUJO PDF + THINKING ORB PANTALLA COMPLETA + FIRMA ===
   const [pdfStage, setPdfStage] = useState<PdfWorkflowStage>("closed");
@@ -218,53 +156,17 @@ export function CleoOrder() {
     }
   }, [recommendedSize, selectedSizes]);
 
-  useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
-  }, [messages, thinking]);
-
-  const autoGrow = (el: HTMLTextAreaElement) => {
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
-  };
-
-  const sendCleo = (customText?: string) => {
-    const q = (customText ?? input).trim();
-    if (!q || thinking) return;
-    setChatStarted(true);
-    setMessages((prev) => [...prev, { id: Date.now(), role: "user", text: q }]);
-    if (!customText) {
-      setInput("");
-      if (taRef.current) taRef.current.style.height = "auto";
-    }
-    setThinking(true);
-    window.setTimeout(() => {
-      const r = cleoReply(q);
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: Date.now() + 1,
-          role: "cleo",
-          text: r.text,
-          suggestedSize: r.suggestedSize,
-          suggestColorPanel: r.suggestColorPanel,
-        },
-      ]);
-      setThinking(false);
-    }, 1550);
-  };
-
   const toggleSize = (s: string) =>
     setSelectedSizes((prev) =>
       prev.includes(s) ? (prev.length > 1 ? prev.filter((x) => x !== s) : prev) : [...prev, s],
     );
 
-  // Modelos activos para mostrar paletas de sublimación (si el carrito está vacío, usa el modelo de referencia)
+  // Modelos activos para mostrar paletas de sublimación y referencia del modelo
   const manualModelObj = CATALOGO_MODELOS.find((m) => m.code === manualModelCode) ?? CATALOGO_MODELOS[0];
-  const previewModelObj = groupedItems.length > 0
-    ? CATALOGO_MODELOS.find((m) => m.code === groupedItems[0].code) ?? manualModelObj
-    : manualModelObj;
+  const previewModelObj =
+    groupedItems.length > 0
+      ? CATALOGO_MODELOS.find((m) => m.code === groupedItems[0].code) ?? manualModelObj
+      : manualModelObj;
   const paletteModels =
     groupedItems.length > 0
       ? groupedItems.map((g) => ({ code: g.code, name: g.name }))
@@ -273,7 +175,7 @@ export function CleoOrder() {
   const estimatedTotal = totalAmount > 0 ? totalAmount : manualQty * manualModelObj.price;
   const orderQuantity = totalQty > 0 ? totalQty : manualQty;
   const isLargeOrder = orderQuantity >= 100;
-  const minDelivery = addBusinessDays(productionStart, isLargeOrder ? 15 : 10);
+  const minDelivery = addBusinessDaysISO(productionStart, isLargeOrder ? 15 : 10);
 
   useEffect(() => {
     if (requestedDelivery < minDelivery) setRequestedDelivery(minDelivery);
@@ -296,8 +198,8 @@ export function CleoOrder() {
       `Prendas:\n${prendas}`,
       `Total est.: ${fmtUSD(estimatedTotal)}`,
       `Equivalencia BCV referencial: ${fmtBs(estimatedTotal, bcvRate)}${bcvUpdatedAt ? ` · ${new Date(bcvUpdatedAt).toLocaleDateString("es-VE")}` : ""}`,
-      `Inicio de producción solicitado: ${dateLabel(productionStart)}`,
-      `Entrega solicitada: ${dateLabel(requestedDelivery)}${isLargeOrder ? " · Pedido grande, sujeto a revisión" : ""}`,
+      `Inicio de producción: ${formatDateShortVE(productionStart)}`,
+      `Entrega estimada: ${formatDateShortVE(requestedDelivery)}${isLargeOrder ? " · Lote corporativo en coordinación" : ""}`,
       selectedTexture ? `Textura VIP: ${selectedTexture}` : "",
       notes.trim() ? `Comentarios: ${notes.trim()}` : "",
     ]
@@ -312,18 +214,17 @@ export function CleoOrder() {
       return;
     }
     if (clientKind === "Empresa" && !companyName.trim()) {
-      setFormErr("Indica el nombre de tu empresa, unidad o institución.");
+      setFormErr("Indica el nombre de tu empresa, unidad o institución para emitir la ficha.");
       return;
     }
-    if (!isBusinessDay(productionStart)) {
-      setDateErr("Elige un día hábil para iniciar la producción.");
+    if (!isBusinessDayISO(productionStart)) {
+      setFormErr("Selecciona un día hábil en el calendario para iniciar tu producción.");
       return;
     }
-    if (!isBusinessDay(requestedDelivery) || requestedDelivery < minDelivery) {
-      setDateErr(`La entrega debe ser un día hábil a partir del ${dateLabel(minDelivery)}.`);
+    if (!isBusinessDayISO(requestedDelivery) || requestedDelivery < minDelivery) {
+      setFormErr(`Selecciona un día hábil de entrega desde el ${formatDateShortVE(minDelivery)} en adelante.`);
       return;
     }
-    setDateErr("");
     setFormErr("");
 
     const folio = `R4-${String(Date.now()).slice(-6)}`;
@@ -350,20 +251,34 @@ export function CleoOrder() {
       productionStart,
       requestedDelivery,
       isLargeOrder,
+      modelGender,
       signature: null,
     };
     setPdfData(basePayload);
     setPdfStage("generating");
 
-    // Precarga en paralelo las fotos reales de cada chaqueta/producto mientras corre ThinkingOrb (~1.6s)
-    const [pdfAssets] = await Promise.all([
+    // Precarga en paralelo las fotos de prendas + montajes reales del modelo elegido mientras corre ThinkingOrb
+    const [pdfAssets, modelMontages] = await Promise.all([
       preloadOrderPdfImages(basePayload),
+      renderModelMontagesForPdf(modelGender, customization),
       new Promise((res) => window.setTimeout(res, 1650)),
     ]);
     setPdfData((prev) =>
       prev
-        ? { ...prev, productImages: pdfAssets.productImages, customizationPreview: pdfAssets.customizationPreview }
-        : { ...basePayload, productImages: pdfAssets.productImages, customizationPreview: pdfAssets.customizationPreview },
+        ? {
+            ...prev,
+            productImages: pdfAssets.productImages,
+            customizationPreview: pdfAssets.customizationPreview,
+            modelMontages,
+            modelGender,
+          }
+        : {
+            ...basePayload,
+            productImages: pdfAssets.productImages,
+            customizationPreview: pdfAssets.customizationPreview,
+            modelMontages,
+            modelGender,
+          },
     );
     setPdfStage("preview");
   };
@@ -377,245 +292,50 @@ export function CleoOrder() {
       ref={ref}
       id="cleo"
       data-tone="dark"
-      aria-label="Ficha de pedido RangoT4"
-      className="relative z-10 min-h-[100svh] w-full overflow-hidden bg-[#070709] px-3.5 pb-12 pt-24 text-white sm:px-8 sm:pt-24"
+      aria-label="Personalización y ficha de pedido RangoT4"
+      className="relative z-10 min-h-[100svh] w-full overflow-hidden bg-[#070709] px-3.5 pb-20 pt-20 text-white sm:px-8 sm:pt-20"
       style={{
         backgroundImage: "radial-gradient(rgba(255,255,255,0.07) 1px, transparent 1px)",
         backgroundSize: "26px 26px",
       }}
     >
       <div className="relative mx-auto max-w-[1480px]">
-        <header className="mb-5 text-center sm:mb-6">
+        <header className="mb-4 text-center sm:mb-5">
           <Typed
             as="h2"
             start={seen}
             speed={16}
-            segments={mdSegs("**Arma tu pedido** con una ficha clara y lista para confirmar.")}
+            segments={mdSegs("**Personaliza tu pedido** con vista real y ficha lista para producir.")}
             boldClass="font-bold text-white"
             lightClass="font-normal text-white/70"
-            className="text-[clamp(1.5rem,2.7vw,2.35rem)] leading-tight tracking-[-0.03em]"
+            className="text-[clamp(1.45rem,2.5vw,2.2rem)] leading-tight tracking-[-0.03em]"
           />
-          <p className="mt-1 text-xs text-white/55 sm:text-sm">
-            C.L.E.O. te acompaña desde el botón flotante; aquí eliges prendas, tallas, logos y fechas de entrega.
+          <p className="mt-1 text-xs text-white/60 sm:text-sm">
+            Gira el modelo lateralmente a la izquierda y define tus tallas, colores, logos y fechas a la derecha.
           </p>
         </header>
 
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+        <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12">
           {/* ========================================================================
-              PANEL IZQUIERDO: C.L.E.O. ESTRICTAMENTE MONOCROMÁTICO (NEGRO / GRISES)
-              Estado inicial centrado → al enviar baja la barra y activa el orbe de puntos pensando
+              COLUMNA IZQUIERDA (PROTAGONISTA SOLO): MODELO HUMANO GIRATORIO 360°
              ======================================================================== */}
-          <div aria-hidden="true" className="hidden">
-            {/* Halo sutil monocromático blanco/gris */}
-            <div
-              aria-hidden
-              className="pointer-events-none absolute inset-0"
-              style={{
-                background: "radial-gradient(ellipse 70% 45% at 50% 25%, rgba(255,255,255,0.055), transparent 72%)",
-              }}
+          <div className="lg:col-span-5">
+            <JacketTryOn
+              product={previewModelObj}
+              customization={customization}
+              gender={modelGender}
+              onGenderChange={setModelGender}
+              angle={modelAngle}
+              onAngleChange={setModelAngle}
             />
-
-            {/* Cabecera discreta cuando el chat ya inició */}
-            {chatStarted && (
-              <div className="relative z-10 flex items-center justify-between border-b border-white/10 px-5 py-3.5">
-                <div className="flex items-center gap-3">
-                  <div className="grid size-10 place-items-center rounded-full border border-white/15 bg-black">
-                    <CleoDotOrb size={36} thinking={thinking} paused={!visible} />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-sm font-bold tracking-[0.16em] text-white">C.L.E.O.</h3>
-                      <span className="size-1.5 rounded-full bg-white/75" />
-                    </div>
-                    <p className="text-[11px] text-neutral-400">Asistente de tallas y confección</p>
-                  </div>
-                </div>
-                {recommendedSize && (
-                  <span className="rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-[11px] font-bold text-white">
-                    Talla: {recommendedSize}
-                  </span>
-                )}
-              </div>
-            )}
-
-            {/* ZONA CENTRAL: ESTADO INICIAL CENTRADO vs CONVERSACIÓN + MAPA DE PUNTOS PENSANDO */}
-            {!chatStarted ? (
-              <div className="relative z-10 flex flex-1 flex-col items-center justify-center px-5 py-8 text-center sm:px-7">
-                <div className="mb-3">
-                  <CleoDotOrb size={108} thinking={false} paused={!visible} />
-                </div>
-                <h3 className="max-w-sm text-[clamp(1.45rem,2.4vw,2rem)] font-bold leading-[1.12] tracking-[-0.03em] text-white">
-                  ¿No sabes cuál es tu talla ideal?
-                </h3>
-                <p className="mt-2 text-sm font-medium text-neutral-400">C.L.E.O. te ayuda…</p>
-
-                {/* Barra centrada estilo anark17r/ai-thiking-orb-and-input (tonos negro/gris/blanco) */}
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    sendCleo();
-                  }}
-                  className="mt-7 w-full max-w-md rounded-[26px] border border-white/18 bg-[#121317] p-1.5 shadow-[0_14px_40px_rgba(0,0,0,0.65)] transition focus-within:border-white/45"
-                >
-                  <div className="flex items-end gap-2 px-3 py-1.5">
-                    <textarea
-                      ref={taRef}
-                      rows={1}
-                      value={input}
-                      onChange={(e) => {
-                        setInput(e.target.value);
-                        autoGrow(e.target);
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.shiftKey) {
-                          e.preventDefault();
-                          sendCleo();
-                        }
-                      }}
-                      placeholder="Ej. Mido 1.78 y peso 80 kg…"
-                      className="max-h-32 min-h-[26px] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-1 text-left text-[14px] leading-snug text-white whitespace-pre-wrap break-words placeholder:text-neutral-500 focus:outline-none"
-                    />
-                    <button
-                      type="submit"
-                      disabled={!input.trim()}
-                      aria-label="Preguntar a C.L.E.O."
-                      className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-black transition hover:bg-neutral-200 disabled:bg-white/15 disabled:text-white/40"
-                    >
-                      <ArrowUp className="size-4" strokeWidth={2.5} />
-                    </button>
-                  </div>
-                </form>
-
-                {/* Preguntas rápidas discretas en escala de grises */}
-                <div className="mt-5 flex max-w-md flex-wrap justify-center gap-1.5">
-                  {QUICK_CHIPS.map((chip) => (
-                    <button
-                      key={chip}
-                      type="button"
-                      onClick={() => sendCleo(chip)}
-                      className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[11px] text-neutral-400 transition hover:border-white/30 hover:text-white"
-                    >
-                      {chip}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ) : (
-              <>
-                {/* Historial fluido + animación central del orbe de puntos pensando */}
-                <div ref={scrollRef} className="r4-scroll relative z-10 flex-1 space-y-3 overflow-y-auto px-5 py-4">
-                  {messages.map((m) => (
-                    <motion.div
-                      key={m.id}
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}
-                    >
-                      <div
-                        className={`max-w-[88%] whitespace-pre-wrap break-words rounded-2xl px-4 py-2.5 text-[13.5px] leading-relaxed ${
-                          m.role === "user"
-                            ? "rounded-br-sm bg-white font-medium text-neutral-950"
-                            : "rounded-bl-sm border border-white/10 bg-white/[0.06] text-neutral-200"
-                        }`}
-                      >
-                        {m.text.split("**").map((seg, i) =>
-                          i % 2 === 1 ? (
-                            <strong key={i} className={m.role === "user" ? "font-bold" : "font-bold text-white"}>
-                              {seg}
-                            </strong>
-                          ) : (
-                            <span key={i}>{seg}</span>
-                          ),
-                        )}
-                      </div>
-                      {m.suggestedSize && (
-                        <button
-                          type="button"
-                          onClick={() => setRecommendedSize(m.suggestedSize!)}
-                          className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[11.5px] font-semibold text-white transition hover:bg-white hover:text-black"
-                        >
-                          <Check className="size-3" /> Aplicar talla {m.suggestedSize} al formulario →
-                        </button>
-                      )}
-                      {m.suggestColorPanel && paletteModels[0] && (
-                        <button
-                          type="button"
-                          onClick={() => setColorPickerCode(paletteModels[0].code)}
-                          className="mt-1.5 inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1 text-[11.5px] font-semibold text-white transition hover:bg-white hover:text-black"
-                        >
-                          <Palette className="size-3" /> Abrir selector de tonos permitidos →
-                        </button>
-                      )}
-                    </motion.div>
-                  ))}
-
-                  {/* Animación del mapa/orbe de puntos pensando en monocromático */}
-                  <AnimatePresence>
-                    {thinking && (
-                      <motion.div
-                        initial={{ opacity: 0, scale: 0.9 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        exit={{ opacity: 0, scale: 0.9 }}
-                        className="flex flex-col items-center justify-center py-5 text-center"
-                      >
-                        <CleoDotOrb size={136} thinking paused={!visible} />
-                        <span className="mt-1 text-[11.5px] font-medium tracking-[0.14em] uppercase text-neutral-400">
-                          C.L.E.O. analizando…
-                        </span>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-
-                {/* Barra de entrada anclada abajo tras iniciar conversación (salto hacia abajo automático) */}
-                <div className="relative z-10 border-t border-white/10 bg-[#0b0c0e]/95 p-3.5">
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      sendCleo();
-                    }}
-                    className="rounded-[24px] border border-white/18 bg-[#121317] p-1.5 transition focus-within:border-white/45"
-                  >
-                    <div className="flex items-end gap-2 px-3 py-1">
-                      <textarea
-                        ref={taRef}
-                        rows={1}
-                        value={input}
-                        disabled={thinking}
-                        onChange={(e) => {
-                          setInput(e.target.value);
-                          autoGrow(e.target);
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" && !e.shiftKey) {
-                            e.preventDefault();
-                            sendCleo();
-                          }
-                        }}
-                        placeholder="Escribe a C.L.E.O. (tu texto baja automáticamente)…"
-                        className="max-h-32 min-h-[24px] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-1 text-[13.5px] leading-snug text-white whitespace-pre-wrap break-words placeholder:text-neutral-500 focus:outline-none disabled:opacity-50"
-                      />
-                      <button
-                        type="submit"
-                        disabled={thinking || !input.trim()}
-                        aria-label="Enviar a C.L.E.O."
-                        className="grid size-9 shrink-0 place-items-center rounded-full bg-white text-black transition hover:bg-neutral-200 disabled:bg-white/15 disabled:text-white/40"
-                      >
-                        <ArrowUp className="size-4" strokeWidth={2.5} />
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              </>
-            )}
           </div>
 
           {/* ========================================================================
-              PANEL DERECHO: FORMULARIO AVANZADO SCROLLABLE INTERNAMENTE (PC Y MÓVIL)
+              COLUMNA DERECHA: FORMULARIO AVANZADO SCROLLABLE INTERNAMENTE (PC Y MÓVIL)
              ======================================================================== */}
           <form
             onSubmit={handleGeneratePdf}
-            className="col-span-full flex flex-col overflow-hidden rounded-[28px] border border-white/14 bg-[#0d0e13]/95 shadow-2xl backdrop-blur-xl lg:h-[700px]"
+            className="flex flex-col overflow-hidden rounded-[28px] border border-white/14 bg-[#0d0e13]/95 shadow-2xl backdrop-blur-xl lg:col-span-7 lg:h-[676px]"
           >
             {/* Cabecera fija del formulario */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4 sm:px-6">
@@ -627,17 +347,24 @@ export function CleoOrder() {
                   Confirma tus prendas, colores y logos
                 </h3>
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1.5 text-xs font-semibold text-white/85">
-                <ShoppingBag className="size-3.5 text-[#c5ff33]" />
-                {totalQty > 0
-                  ? `${totalQty.toLocaleString("es-VE")} ud(s) · ${fmtUSD(totalAmount)} · ${fmtBs(totalAmount, bcvRate)}`
-                  : `${manualQty} ud(s) · ${fmtUSD(estimatedTotal)} · ${fmtBs(estimatedTotal, bcvRate)}`}
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                {recommendedSize && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#c5ff33]/40 bg-[#c5ff33]/12 px-2.5 py-1 text-[11px] font-bold text-[#c5ff33]">
+                    <Sparkles className="size-3" /> C.L.E.O.: {recommendedSize}
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1.5 text-xs font-semibold text-white/85">
+                  <ShoppingBag className="size-3.5 text-[#c5ff33]" />
+                  {totalQty > 0
+                    ? `${totalQty.toLocaleString("es-VE")} ud(s) · ${fmtUSD(totalAmount)}`
+                    : `${manualQty} ud(s) · ${fmtUSD(estimatedTotal)}`}
+                </span>
+              </div>
             </div>
 
-            {/* Área desplazable con cursor o tacto (sin crear más páginas ni achicar letras) */}
-            <div className="r4-scroll flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-6 max-h-[74svh] lg:max-h-none">
-              {/* 1. TIPO DE CLIENTE (Personal o Empresa — UNA SOLA VEZ, SIN DUPLICAR) */}
+            {/* Área desplazable con cursor o tacto */}
+            <div className="r4-scroll max-h-[74svh] flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-6 lg:max-h-none">
+              {/* 1. TIPO DE CLIENTE */}
               <div>
                 <span className="mb-1.5 block text-xs font-semibold text-white/75">Modalidad de pedido</span>
                 <div className="grid grid-cols-2 gap-2">
@@ -725,7 +452,7 @@ export function CleoOrder() {
                     {groupedItems.map((group) => (
                       <div key={group.code} className="rounded-xl border border-white/10 bg-black/50 p-2.5">
                         <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="flex min-w-0 items-center gap-2.5">
                             {group.image ? (
                               <img
                                 src={group.image}
@@ -751,7 +478,7 @@ export function CleoOrder() {
                           <button
                             type="button"
                             onClick={() => removeModel(group.code)}
-                            aria-label={`Eliminar ${group.name}`}
+                            aria-label={`Quitar ${group.name}`}
                             className="grid size-7 place-items-center rounded-full text-white/45 hover:bg-red-500/15 hover:text-red-400"
                           >
                             <Trash2 className="size-3.5" />
@@ -840,7 +567,7 @@ export function CleoOrder() {
                       Paleta de colores establecida para sublimación
                     </span>
                     <p className="text-[11px] text-white/55">
-                      Bloqueada según las prendas de tu pedido. Solo varía si ajustas tonos permitidos o modificas el carrito.
+                      Calibrada según las prendas de tu pedido. Puedes elegir tonos aprobados de la misma familia cromática.
                     </p>
                   </div>
                 </div>
@@ -871,7 +598,6 @@ export function CleoOrder() {
                           </button>
                         </div>
 
-                        {/* Swatches fijos de solo lectura */}
                         <div className="mt-2.5 flex flex-wrap gap-2">
                           {activeSwatches.map((sw) => (
                             <div
@@ -888,7 +614,6 @@ export function CleoOrder() {
                           ))}
                         </div>
 
-                        {/* Pestaña desplegable de tonos permitidos dentro de la misma familia cromática */}
                         <AnimatePresence>
                           {pickerOpen && (
                             <motion.div
@@ -899,7 +624,7 @@ export function CleoOrder() {
                             >
                               <div className="mt-3 space-y-1.5 border-t border-white/10 pt-3">
                                 <p className="text-[11px] font-medium text-white/65">
-                                  Selecciona un tono permitido para tu facturación única (no modifica la base interna):
+                                  Selecciona un tono aprobado exclusivo para tu facturación actual:
                                 </p>
                                 <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
                                   {cfg.allowedTones.map((variant) => {
@@ -955,10 +680,11 @@ export function CleoOrder() {
                 </div>
               </div>
 
-              {/* 6. CONFIRMACIÓN DE TALLAS (ADULTOS + NIÑOS) */}
+              {/* 5. CONFIRMACIÓN DE TALLAS (ADULTOS + NIÑOS) */}
               <div>
                 <span className="mb-1.5 block text-xs font-medium text-white/75">
-                  Confirmación de tallas {groupedItems.length > 0 ? "(ya traídas del carrito + extras opcionales)" : "(Adultos y Niños)"}
+                  Confirmación de tallas{" "}
+                  {groupedItems.length > 0 ? "(ya traídas del carrito + extras opcionales)" : "(Adultos y Niños)"}
                 </span>
                 <div className="flex flex-wrap gap-1.5">
                   {ADULT_SIZES.map((s) => {
@@ -1000,62 +726,23 @@ export function CleoOrder() {
                 </div>
               </div>
 
-              {/* 7. PERSONALIZADOR INTERACTIVO DE 5 ZONAS + MAQUETA EN VIVO */}
-              <JacketCustomizer product={previewModelObj} value={customization} onChange={setCustomization} />
+              {/* 6. PERSONALIZADOR INTERACTIVO DE 5 ZONAS (SINCRONIZADO CON EL MODELO DE LA IZQUIERDA) */}
+              <JacketCustomizer value={customization} onChange={setCustomization} onZoneFocus={setModelAngle} />
 
-              {/* 7. FECHAS DE PRODUCCIÓN Y ENTREGA */}
-              <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-3.5 sm:p-4">
-                <div className="mb-3 flex items-center gap-2">
-                  <CalendarDays className="size-4 text-[#c5ff33]" />
-                  <span className="text-[10.5px] font-bold uppercase tracking-[0.18em] text-[#c5ff33]">Calendario de producción</span>
-                </div>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  <label className="block">
-                    <span className="mb-1 block text-xs font-medium text-white/75">Inicio solicitado</span>
-                    <input
-                      type="date"
-                      min={localISODate()}
-                      value={productionStart}
-                      onChange={(event) => {
-                        if (!isBusinessDay(event.target.value)) {
-                          setDateErr("Elige un día hábil; el calendario evita fines de semana y feriados nacionales.");
-                          return;
-                        }
-                        setDateErr("");
-                        setProductionStart(event.target.value);
-                      }}
-                      className="h-10 w-full rounded-xl border border-white/15 bg-white/[0.06] px-3 text-sm text-white [color-scheme:dark] focus:border-[#c5ff33] focus:outline-none"
-                    />
-                  </label>
-                  <label className="block">
-                    <span className="mb-1 block text-xs font-medium text-white/75">Entrega solicitada</span>
-                    <input
-                      type="date"
-                      min={minDelivery}
-                      value={requestedDelivery}
-                      onChange={(event) => {
-                        const next = event.target.value;
-                        if (!isBusinessDay(next) || next < minDelivery) {
-                          setDateErr(`Elige un día hábil desde el ${dateLabel(minDelivery)} en adelante.`);
-                          return;
-                        }
-                        setDateErr("");
-                        setRequestedDelivery(next);
-                      }}
-                      className="h-10 w-full rounded-xl border border-white/15 bg-white/[0.06] px-3 text-sm text-white [color-scheme:dark] focus:border-[#c5ff33] focus:outline-none"
-                    />
-                  </label>
-                </div>
-                <p className="mt-2 text-[10px] leading-relaxed text-white/50">
-                  Producción estándar: 10 días hábiles. Feriados y fines de semana quedan fuera del cálculo.
-                </p>
-                {isLargeOrder && (
-                  <p className="mt-2 rounded-xl border border-[#c5ff33]/35 bg-[#c5ff33]/[0.07] px-3 py-2 text-[11px] leading-relaxed text-[#d9ff9d]">
-                    Pedido de {orderQuantity.toLocaleString("es-VE")} prendas: se reservan 15 días hábiles y Juan confirma la fecha final por WhatsApp.
-                  </p>
-                )}
-                {dateErr && <p className="mt-2 text-xs font-semibold text-amber-200">{dateErr}</p>}
-              </div>
+              {/* 7. CALENDARIO VISUAL DE PRODUCCIÓN (INICIO Y ENTREGA ESTILO AGENDA) */}
+              <ProductionCalendar
+                startDate={productionStart}
+                deliveryDate={requestedDelivery}
+                orderQty={orderQuantity}
+                onChangeStart={(iso) => {
+                  setFormErr("");
+                  setProductionStart(iso);
+                }}
+                onChangeDelivery={(iso) => {
+                  setFormErr("");
+                  setRequestedDelivery(iso);
+                }}
+              />
 
               {/* 8. COMENTARIOS ADICIONALES */}
               <label className="block">
@@ -1066,20 +753,24 @@ export function CleoOrder() {
                   rows={2}
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Ej. Fecha deseada, ciudad de envío, observaciones de nombres individuales o bordado…"
+                  placeholder="Ej. Ciudad de envío, observaciones de nombres individuales o detalles de confección…"
                   className="w-full resize-y rounded-xl border border-white/15 bg-white/[0.04] px-3.5 py-2.5 text-sm text-white placeholder:text-white/30 focus:border-[#c5ff33] focus:outline-none"
                 />
               </label>
 
-              {formErr && <p className="text-xs font-semibold text-red-400">{formErr}</p>}
+              {formErr && (
+                <p className="rounded-xl border border-amber-400/35 bg-amber-400/10 px-3 py-2 text-xs font-semibold text-amber-100">
+                  {formErr}
+                </p>
+              )}
             </div>
 
-            {/* Pie fijo del formulario con StarButton verde fluorescente + blur para generar/leer/firmar PDF */}
+            {/* Pie fijo del formulario con StarButton verde fluorescente + blur */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-[#0a0b0f]/95 px-5 py-4 sm:px-6">
               <div>
                 <span className="block text-[10.5px] uppercase tracking-[0.14em] text-white/45">Total estimado</span>
                 <span className="block text-xl font-bold tabular-nums text-white">{fmtUSD(estimatedTotal)}</span>
-                <span className="block text-[10px] text-white/55">{fmtBs(estimatedTotal, bcvRate)} · tasa referencial</span>
+                <span className="block text-[10px] text-white/55">{fmtBs(estimatedTotal, bcvRate)} · referencial</span>
               </div>
               <StarButton
                 type="submit"

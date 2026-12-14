@@ -1,8 +1,7 @@
 import { useRef, useState } from "react";
 import { ArrowDownUp, ImagePlus, RotateCcw, Trash2 } from "lucide-react";
-import { RankInsignia, VENEZUELA_MILITARY_RANKS } from "@/data/militaryRanks";
-import { JacketTryOn } from "@/components/site/JacketTryOn";
-import type { CatalogProduct } from "@/data/catalog";
+import { VENEZUELA_MILITARY_RANKS } from "@/data/militaryRanks";
+import type { TurntableAngle } from "@/components/site/JacketTryOn";
 
 export type ZoneId = "leftChest" | "rightChest" | "back" | "leftSleeve" | "rightSleeve";
 
@@ -84,12 +83,12 @@ export const INITIAL_CUSTOMIZATION: JacketCustomization = {
   },
 };
 
-const ZONES: { id: ZoneId; short: string; label: string; view: "front" | "back" }[] = [
-  { id: "leftChest", short: "Frente Izq.", label: "Frente Izquierdo (Logo)", view: "front" },
-  { id: "rightChest", short: "Frente Der.", label: "Frente Derecho (Nombre / Grado / Logo)", view: "front" },
-  { id: "back", short: "Espalda", label: "Espalda + Zona Inferior", view: "back" },
-  { id: "leftSleeve", short: "Manga Izq.", label: "Manga Izquierda", view: "front" },
-  { id: "rightSleeve", short: "Manga Der.", label: "Manga Derecha", view: "front" },
+const ZONES: { id: ZoneId; short: string; label: string; angle: TurntableAngle }[] = [
+  { id: "leftChest", short: "Frente Izq.", label: "Frente Izquierdo (Logo)", angle: "front" },
+  { id: "rightChest", short: "Frente Der.", label: "Frente Derecho (Nombre / Grado / Logo)", angle: "front" },
+  { id: "back", short: "Espalda", label: "Espalda + Zona Inferior", angle: "back" },
+  { id: "leftSleeve", short: "Manga Izq.", label: "Manga Izquierda", angle: "left" },
+  { id: "rightSleeve", short: "Manga Der.", label: "Manga Derecha", angle: "right" },
 ];
 
 const RANK_GROUPS = Array.from(new Set(VENEZUELA_MILITARY_RANKS.filter((r) => r.id !== "none").map((r) => r.group)));
@@ -103,21 +102,21 @@ function readImageAsDataUrl(file: File, onLoad: (url: string, name: string) => v
 }
 
 interface Props {
-  product: CatalogProduct;
   value: JacketCustomization;
   onChange: (next: JacketCustomization) => void;
+  onZoneFocus?: (angle: TurntableAngle) => void;
 }
 
-/** Personalizador interactivo de 5 zonas con previsualización proporcional real sobre maqueta neutra RangoT4 */
-export function JacketCustomizer({ product, value, onChange }: Props) {
+/** Personalizador interactivo de 5 zonas sincronizado con el modelo giratorio protagonista de la izquierda */
+export function JacketCustomizer({ value, onChange, onZoneFocus }: Props) {
   const [zone, setZone] = useState<ZoneId>("leftChest");
-  const [view, setView] = useState<"front" | "back">("front");
   const fileRef = useRef<HTMLInputElement>(null);
   const lowerFileRef = useRef<HTMLInputElement>(null);
 
   const selectZone = (z: ZoneId) => {
     setZone(z);
-    setView(z === "back" ? "back" : "front");
+    const meta = ZONES.find((item) => item.id === z);
+    if (meta) onZoneFocus?.(meta.angle);
   };
 
   const hasContent = (z: ZoneId) => {
@@ -138,7 +137,7 @@ export function JacketCustomizer({ product, value, onChange }: Props) {
             Personalización de logos y nombres · 5 zonas
           </span>
           <p className="mt-0.5 text-[11.5px] text-white/55">
-            Sube tus logos o escribe nombres/grados y mira la proporción real al instante.
+            Cada zona que elijas gira automáticamente el modelo para ver logos, nombres y medidas reales al instante.
           </p>
         </div>
         <button
@@ -173,35 +172,10 @@ export function JacketCustomizer({ product, value, onChange }: Props) {
         })}
       </div>
 
-      {/* El modelo 3D y los campos de personalización comparten el mismo estado en vivo. */}
-      <div className="mt-3.5 grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(260px,320px)_1fr]">
-        <div className="flex flex-col gap-2">
-          <JacketTryOn product={product} customization={value} view={view} onViewChange={setView} />
-          <div className="flex items-center justify-center gap-1.5 rounded-full border border-white/12 bg-black/50 p-0.5 text-[10.5px]">
-            <button
-              type="button"
-              onClick={() => setView("front")}
-              aria-pressed={view === "front"}
-              className={`rounded-full px-3 py-1 font-semibold transition ${view === "front" ? "bg-white text-black" : "text-white/65 hover:text-white"}`}
-            >
-              Frente
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("back")}
-              aria-pressed={view === "back"}
-              className={`rounded-full px-3 py-1 font-semibold transition ${view === "back" ? "bg-white text-black" : "text-white/65 hover:text-white"}`}
-            >
-              Espalda
-            </button>
-            <span className="ml-1 text-white/45">· {activeZoneMeta.short}</span>
-          </div>
-        </div>
-
-        {/* CONTROLES DE LA ZONA SELECCIONADA */}
-        <div className="flex flex-col justify-between space-y-3 rounded-xl border border-white/10 bg-black/45 p-3.5">
-          <div>
-            <h4 className="text-xs font-bold text-white">{activeZoneMeta.label}</h4>
+      {/* CONTROLES DE LA ZONA SELECCIONADA (sincronizados en vivo con el escenario izquierdo) */}
+      <div className="mt-3.5 flex flex-col justify-between space-y-3 rounded-xl border border-white/10 bg-black/45 p-3.5">
+        <div>
+          <h4 className="text-xs font-bold text-white">{activeZoneMeta.label}</h4>
 
             {/* === ZONA 1: PECHO IZQUIERDO === */}
             {zone === "leftChest" && (
@@ -306,7 +280,7 @@ export function JacketCustomizer({ product, value, onChange }: Props) {
                     }
                     className="h-9 w-full rounded-xl border border-white/15 bg-[#121318] px-2.5 text-xs text-white focus:border-[#c5ff33] focus:outline-none"
                   >
-                    <option value="none">Sin grado militar</option>
+                    <option value="none">Estándar (opcional · elegir grado)</option>
                     {RANK_GROUPS.map((grp) => (
                       <optgroup key={grp} label={grp}>
                         {VENEZUELA_MILITARY_RANKS.filter((r) => r.group === grp).map((r) => (
@@ -663,7 +637,6 @@ export function JacketCustomizer({ product, value, onChange }: Props) {
           <p className="border-t border-white/8 pt-2 text-[10.5px] leading-snug text-white/45">
             Todas las ubicaciones y medidas en centímetros se incluirán automáticamente en tu Ficha Técnica PDF.
           </p>
-        </div>
       </div>
     </div>
   );

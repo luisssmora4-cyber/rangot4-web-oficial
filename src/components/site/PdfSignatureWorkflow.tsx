@@ -293,8 +293,20 @@ export function PdfSignatureWorkflow({ stage, data, whatsappHref, onStageChange,
                         <span className="block text-[10px] text-neutral-500">Correo</span>
                         <strong className="text-neutral-950 break-all">{data.email}</strong>
                       </div>
+                      <div>
+                        <span className="block text-[10px] text-neutral-500">Inicio de producción</span>
+                        <strong className="text-neutral-950">
+                          {new Date(`${data.productionStart}T12:00:00`).toLocaleDateString("es-VE")}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="block text-[10px] text-neutral-500">Entrega estimada</span>
+                        <strong className="text-neutral-950">
+                          {new Date(`${data.requestedDelivery}T12:00:00`).toLocaleDateString("es-VE")}
+                        </strong>
+                      </div>
                       {data.clientKind === "Empresa" && (
-                        <div className="sm:col-span-2">
+                        <div className="sm:col-span-3">
                           <span className="block text-[10px] text-neutral-500">Empresa / Unidad</span>
                           <strong className="text-neutral-950">{data.companyName || "Por confirmar"}</strong>
                         </div>
@@ -341,7 +353,7 @@ export function PdfSignatureWorkflow({ stage, data, whatsappHref, onStageChange,
                                 </div>
                                 <div className="text-right">
                                   <span className="block text-sm font-bold tabular-nums text-neutral-950">
-                                    ${g.subtotal.toFixed(2).replace(".", ",")}
+                                    ${g.subtotal.toFixed(2).replace(".", ",")} BCV
                                   </span>
                                   <span className="text-[10.5px] text-neutral-500">{g.totalQty} uds</span>
                                 </div>
@@ -382,13 +394,24 @@ export function PdfSignatureWorkflow({ stage, data, whatsappHref, onStageChange,
                       )}
                     </div>
 
-                    <div className="mt-3 flex items-center justify-between rounded-xl bg-neutral-950 px-4 py-2.5 text-white">
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-neutral-950 px-4 py-2.5 text-white">
                       <span className="text-[11px] font-semibold uppercase tracking-wider text-white/70">
                         Total Facturación Estimada
                       </span>
-                      <span className="text-base font-bold tabular-nums text-[#c5ff33]">
-                        ${data.estimatedTotal.toFixed(2).replace(".", ",")}
-                      </span>
+                      <div className="text-right">
+                        <span className="block text-base font-bold tabular-nums text-[#c5ff33]">
+                          ${data.estimatedTotal.toFixed(2).replace(".", ",")} BCV
+                        </span>
+                        {data.bcvRate && (
+                          <span className="block text-[10px] text-white/65">
+                            Equivalencia referencial: Bs.{" "}
+                            {(data.estimatedTotal * data.bcvRate).toLocaleString("es-VE", {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: 2,
+                            })}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -404,7 +427,7 @@ export function PdfSignatureWorkflow({ stage, data, whatsappHref, onStageChange,
                           <span className="text-[11.5px] text-neutral-800">
                             {data.customization.leftChest.logoUrl
                               ? `Logo cargado · ${data.customization.leftChest.sizeCm} cm`
-                              : `Sin logo (escala ${data.customization.leftChest.sizeCm} cm)`}
+                              : `Espacio reservado (${data.customization.leftChest.sizeCm} cm)`}
                           </span>
                         </div>
                         {data.customization.leftChest.logoUrl && (
@@ -417,7 +440,7 @@ export function PdfSignatureWorkflow({ stage, data, whatsappHref, onStageChange,
                         <span className="block text-[11.5px] font-semibold text-neutral-900">
                           {data.customization.rightChest.nameText.trim()
                             ? `"${data.customization.rightChest.nameText.trim().toUpperCase()}" (1,3 cm)`
-                            : "Sin nombre"}
+                            : "Espacio opcional para nombre (1,3 cm)"}
                         </span>
                         {rank.id !== "none" && (
                           <span className="block text-[10.5px] text-amber-700">Grado FANB: {rank.label}</span>
@@ -429,7 +452,7 @@ export function PdfSignatureWorkflow({ stage, data, whatsappHref, onStageChange,
                         <span className="block text-[11.5px] text-neutral-800">
                           {data.customization.back.logoUrl || data.customization.back.text.trim()
                             ? `Principal: ${data.customization.back.sizeCm} cm ${data.customization.back.text ? `· "${data.customization.back.text}"` : ""}`
-                            : "Espalda limpia"}
+                            : "Espalda limpia estándar"}
                           {data.customization.back.lowerLogoUrl || data.customization.back.lowerText.trim()
                             ? ` · Inf. ${data.customization.back.lowerSizeCm} cm`
                             : ""}
@@ -446,6 +469,33 @@ export function PdfSignatureWorkflow({ stage, data, whatsappHref, onStageChange,
                         </span>
                       </div>
                     </div>
+
+                    {/* Montajes fotográficos reales por ángulo incluidos en el PDF */}
+                    {data.modelMontages && Object.keys(data.modelMontages).length > 0 && (
+                      <div className="mt-3">
+                        <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                          Montaje fotográfico de referencia incluido en tu PDF
+                        </span>
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                          {(["front", "back", "left", "right"] as const).map((k) => {
+                            const url = data.modelMontages?.[k];
+                            if (!url) return null;
+                            return (
+                              <div
+                                key={k}
+                                className="overflow-hidden rounded-xl border border-neutral-200 bg-[#cfd4da]"
+                              >
+                                <img
+                                  src={url}
+                                  alt={`Montaje vista ${k}`}
+                                  className="aspect-[3/4] w-full object-cover"
+                                />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {data.notes.trim() && (

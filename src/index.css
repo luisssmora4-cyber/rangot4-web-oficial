@@ -32,6 +32,32 @@
   inherits: false;
 }
 
+@property --cleo-r {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}
+
+@keyframes cleo-ring-spin {
+  to {
+    --cleo-r: 360deg;
+  }
+}
+
+.r4-cleo-ring {
+  background: conic-gradient(
+    from var(--cleo-r),
+    #0a0c0a 0deg,
+    #1f3a0d 95deg,
+    #c5ff33 175deg,
+    #e8ff99 205deg,
+    #39ff14 235deg,
+    #0a0c0a 315deg,
+    #0a0c0a 360deg
+  );
+  animation: cleo-ring-spin 2.8s linear infinite;
+}
+
 @keyframes star-btn {
   0% {
     offset-distance: 0%;

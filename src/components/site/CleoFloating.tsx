@@ -1,161 +1,389 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUp, MessageCircle, X } from "lucide-react";
+import { ArrowUp, MessageCircle, Sparkles, X } from "lucide-react";
 import { cleoReply } from "@/components/sections/CleoOrder";
-import { waLink } from "@/data/site";
+import { CleoDotOrb } from "@/components/site/CleoDotOrb";
+import { useCart } from "@/context/CartContext";
+import { waBigOrderLink } from "@/data/site";
 
 type ChatMessage = { role: "assistant" | "user"; text: string };
 
-function currentSection() {
-  const sections = Array.from(document.querySelectorAll<HTMLElement>("main section[id]"));
-  const marker = window.innerHeight * 0.42;
-  const section = sections.find((item) => {
-    const rect = item.getBoundingClientRect();
-    return rect.top <= marker && rect.bottom > marker;
-  });
-  if (!section) return { id: "home", title: "Portada" };
-  return {
-    id: section.id,
-    title: section.querySelector("h2")?.textContent?.replace(/\s+/g, " ").trim() || section.getAttribute("aria-label") || "RangoT4",
-  };
+interface SectionHint {
+  id: string;
+  title: string;
+  bubble: string;
+  suggestions: string[];
 }
 
+const SECTION_HINTS: Record<string, SectionHint> = {
+  home: {
+    id: "home",
+    title: "Portada",
+    bubble: "¡Hola! Soy C.L.E.O. ¿Qué te trae por acá?",
+    suggestions: ["Quiero ver chaquetas", "Busco mi talla ideal", "Cotizar pedido grande"],
+  },
+  senal: {
+    id: "senal",
+    title: "Señal de hoy",
+    bubble: "¿Te gustó tu señal de hoy? Puedes descargarla en 9 diseños.",
+    suggestions: ["Ir al catálogo", "¿Qué prendas confeccionan?"],
+  },
+  nosotros: {
+    id: "nosotros",
+    title: "Quiénes somos",
+    bubble: "Confeccionamos 100% en Venezuela. ¿Tienes alguna consulta?",
+    suggestions: ["¿Cuánto tarda un pedido?", "Cotizar para mi equipo"],
+  },
+  nuevo: {
+    id: "nuevo",
+    title: "Lo nuevo",
+    bubble: "¿Te llamó la atención alguno de los lanzamientos nuevos?",
+    suggestions: ["Quiero personalizar un modelo", "Ver precios BCV"],
+  },
+  modelos: {
+    id: "modelos",
+    title: "Catálogo",
+    bubble: "¿Necesitas ayuda para escoger tu talla o modelo?",
+    suggestions: ["Mido 1.78 y peso 80 kg", "Precio de chaquetas y A1WIN", "Cotizar pedido grande con Juan"],
+  },
+  texturas: {
+    id: "texturas",
+    title: "Texturas Exclusivas",
+    bubble: "¿Buscas una textura exclusiva o quieres solicitar tu clave VIP?",
+    suggestions: ["¿Cómo funciona el código VIP?", "Quiero crear mi propio diseño"],
+  },
+  cleo: {
+    id: "cleo",
+    title: "Arma tu pedido",
+    bubble: "Te ayudo a cuadrar tallas, ubicación de logos o fechas de entrega.",
+    suggestions: ["¿Qué tamaños de logo usan?", "¿Cuánto tarda la producción?"],
+  },
+  clientes: {
+    id: "clientes",
+    title: "Clientes",
+    bubble: "¿Prefieres un diseño propio para tu equipo? Te lo creamos desde cero…",
+    suggestions: ["Quiero un diseño propio", "Cotizar pedido grande con Juan"],
+  },
+  contacto: {
+    id: "contacto",
+    title: "Contacto",
+    bubble: "¿Prefieres un diseño propio o un lote corporativo? Te lo creamos.",
+    suggestions: ["Hablar con Juan por WhatsApp", "Volver al catálogo"],
+  },
+};
+
+function detectActiveSection(): SectionHint {
+  const candidates = Array.from(document.querySelectorAll<HTMLElement>("main section[id], #contacto"));
+  const marker = window.innerHeight * 0.45;
+  // Recorremos de abajo hacia arriba porque #home es sticky (z-0) y siempre ocupa 0..100svh detrás
+  for (let i = candidates.length - 1; i >= 0; i -= 1) {
+    const el = candidates[i];
+    const r = el.getBoundingClientRect();
+    if (r.top <= marker && r.bottom > marker && SECTION_HINTS[el.id]) {
+      return SECTION_HINTS[el.id];
+    }
+  }
+  return SECTION_HINTS.home;
+}
+
+/** Asistente global C.L.E.O. presente en toda la web:
+ *  - Botón flotante combinando uilayout.contact/button-5 (deslizado verde al hover/tap con texto CLEO)
+ *    + abishek1512/button-1 (borde giratorio verde fluorescente y negro).
+ *  - Globo contextual automático según la página que visita el usuario.
+ *  - Conversación fluida natural lista para API (/api/cleo) y respaldo conversacional en tiempo real. */
 export function CleoFloating() {
+  const { totalQty, totalAmount, setRecommendedSize } = useCart();
   const [open, setOpen] = useState(false);
-  const [context, setContext] = useState({ id: "home", title: "Portada" });
+  const [context, setContext] = useState<SectionHint>(SECTION_HINTS.home);
+  const [bubbleDismissed, setBubbleDismissed] = useState(false);
+  const [bubbleVisible, setBubbleVisible] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
-    { role: "assistant", text: "Hola, soy C.L.E.O. Cuéntame con tus palabras qué estás buscando y te acompaño por el sitio." },
+    {
+      role: "assistant",
+      text: "¡Hola! Soy C.L.E.O., tu asesora personal de RangoT4. Pregúntame lo que necesites sobre modelos, tallas, precios BCV, personalización o pedidos grandes.",
+    },
   ]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
+  // Detecta la sección activa al hacer scroll y actualiza el saludo contextual
   useEffect(() => {
-    let frame = 0;
-    const update = () => {
-      frame = 0;
-      setContext((previous) => {
-        const next = currentSection();
-        return previous.id === next.id ? previous : next;
+    let raf = 0;
+    const sync = () => {
+      raf = 0;
+      const next = detectActiveSection();
+      setContext((prev) => {
+        if (prev.id !== next.id) {
+          setBubbleDismissed(false);
+          return next;
+        }
+        return prev;
       });
     };
-    const queue = () => {
-      if (!frame) frame = requestAnimationFrame(update);
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(sync);
     };
-    update();
-    window.addEventListener("scroll", queue, { passive: true });
-    window.addEventListener("resize", queue);
+    sync();
+    const showTimer = window.setTimeout(() => setBubbleVisible(true), 1400);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
     return () => {
-      window.removeEventListener("scroll", queue);
-      window.removeEventListener("resize", queue);
-      if (frame) cancelAnimationFrame(frame);
+      window.clearTimeout(showTimer);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      if (raf) cancelAnimationFrame(raf);
     };
   }, []);
 
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
-  }, [messages, busy]);
+  }, [messages, busy, open]);
 
-  const send = async (event?: FormEvent) => {
-    event?.preventDefault();
-    const message = input.trim();
+  const sendMessage = async (rawText?: string) => {
+    const message = (rawText ?? input).trim();
     if (!message || busy) return;
-    const nextMessages = [...messages, { role: "user" as const, text: message }];
-    setMessages(nextMessages);
-    setInput("");
+    const nextHistory = [...messages, { role: "user" as const, text: message }];
+    setMessages(nextHistory);
+    if (!rawText) setInput("");
     setBusy(true);
+
+    // Atajos de navegación amigables cuando el usuario pide ir a una sección
+    const lower = message.toLowerCase();
+    if (lower === "ir al catálogo" || lower === "volver al catálogo" || lower === "quiero ver chaquetas") {
+      document.getElementById("modelos")?.scrollIntoView({ behavior: "smooth" });
+    }
+
     try {
+      const host = typeof window !== "undefined" ? window.location.hostname : "";
+      const hasServerlessApi =
+        host === "rangot4.com" || host === "www.rangot4.com" || host.endsWith(".vercel.app");
+      if (!hasServerlessApi) throw new Error("CLEO_STATIC_PREVIEW");
       const response = await fetch("/api/cleo", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message, context: context.title, history: messages.slice(-8) }),
+        body: JSON.stringify({
+          message,
+          context: `${context.title}${totalQty > 0 ? ` (carrito: ${totalQty} uds, $${totalAmount.toFixed(2)} BCV)` : ""}`,
+          history: messages.slice(-8),
+        }),
       });
-      if (!response.ok) throw new Error("CLEO_API_NOT_READY");
+      if (!response.ok) throw new Error("CLEO_API_FALLBACK");
       const payload = (await response.json()) as { reply?: string };
-      if (!payload.reply?.trim()) throw new Error("CLEO_EMPTY_REPLY");
-      setMessages((items) => [...items, { role: "assistant", text: payload.reply!.trim() }]);
+      if (!payload.reply?.trim()) throw new Error("CLEO_EMPTY");
+      setMessages((prev) => [...prev, { role: "assistant", text: payload.reply!.trim() }]);
     } catch {
-      const answer = cleoReply(message).text.replace(/\*\*/g, "");
-      setMessages((items) => [
-        ...items,
-        {
-          role: "assistant",
-          text: `${answer}\n\nTe estoy mostrando ${context.title}. Si quieres, Juan también puede orientarte por WhatsApp.`,
-        },
-      ]);
+      // Motor conversacional natural local (positivo y consciente del contexto y carrito)
+      await new Promise((r) => window.setTimeout(r, 650));
+      let reply = "";
+      if (/precio|cuesta|vale|bcv|oferta|zapato|a1win|franela/.test(lower)) {
+        reply =
+          "¡Con gusto! Todos nuestros precios están expresados a tasa BCV:\n• Chaquetas (Cortaviento, Cuello Mao y Presentación): $69,99 BCV\n• Calzados A1WIN Pro (3 combinaciones): oferta especial $55 BCV (antes $69,99)\n• Franelas deportivas: $24,99 BCV\n• Texturas VIP exclusivas: $12,99 BCV\n\nSi planeas un pedido grande o institucional, puedo conectarte directo con Juan para darte una cotización especial.";
+      } else if (/propio|desde cero|nuevo diseño|crear/.test(lower)) {
+        reply =
+          "¡Claro que sí! En RangoT4 creamos diseños propios desde cero: tela, colores, patrón, logos en 5 zonas y grados militares. Cuéntame cuántas unidades estimas y te ayudo a armarlo o te conecto directo con Juan por WhatsApp.";
+      } else if (/juan|mayor|grande|corporativ|empresa|cotiz|100|200|500|1000/.test(lower)) {
+        reply =
+          "¡Excelente! Para pedidos grandes y cotizaciones corporativas contamos con atención prioritaria directa con Juan. Puedes escribirle en un clic con el botón de abajo o dejar armada tu Ficha PDF en la sección de Pedido.";
+      } else if (/tarda|tiempo|entrega|dias|días|fecha|calendario/.test(lower)) {
+        reply =
+          "Nuestro tiempo estándar de confección es de 10 días hábiles desde la fecha de inicio que elijas en el calendario de Pedido. Para lotes grandes (100+ unidades) reservamos 15 días hábiles y coordinamos contigo para asegurar entrega puntual.";
+      } else if (/vip|código|codigo|textura/.test(lower)) {
+        reply =
+          "Las Texturas Exclusivas ($12,99 BCV) se activan con tu código VIP de 6 dígitos en la Bóveda. Si todavía deseas obtener tu acceso VIP, puedes solicitarlo directo por WhatsApp y te lo compartimos enseguida.";
+      } else {
+        const smartObj = cleoReply(message);
+        if (smartObj.suggestedSize) setRecommendedSize(smartObj.suggestedSize);
+        const smart = smartObj.text.replace(/\*\*/g, "");
+        reply = `${smart}${totalQty > 0 ? `\n\nVeo que ya llevas ${totalQty} unidad(es) en tu carrito ($${totalAmount.toFixed(2)} BCV).` : ""}`;
+      }
+      setMessages((prev) => [...prev, { role: "assistant", text: reply }]);
     } finally {
       setBusy(false);
     }
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      void send();
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void sendMessage();
+  };
+
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      void sendMessage();
     }
   };
 
   return (
-    <div className="fixed bottom-4 right-4 z-[80] flex flex-col items-end gap-3 sm:bottom-6 sm:right-6">
+    <div className="fixed bottom-4 right-4 z-[82] flex flex-col items-end gap-2.5 sm:bottom-6 sm:right-6">
+      {/* Ventana de conversación fluida con C.L.E.O. */}
       <AnimatePresence>
         {open && (
           <motion.section
-            initial={{ opacity: 0, y: 12, scale: 0.97 }}
+            initial={{ opacity: 0, y: 14, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 8, scale: 0.98 }}
-            transition={{ duration: 0.2 }}
-            className="flex h-[min(70svh,560px)] w-[min(390px,calc(100vw-2rem))] flex-col overflow-hidden rounded-[24px] border border-[#c5ff33]/40 bg-[#080908]/96 text-white shadow-[0_24px_90px_rgba(0,0,0,0.65)] backdrop-blur-xl"
-            aria-label="Conversación con C.L.E.O."
+            exit={{ opacity: 0, y: 10, scale: 0.97 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+            className="flex h-[min(72svh,560px)] w-[min(395px,calc(100vw-1.75rem))] flex-col overflow-hidden rounded-[26px] border border-[#c5ff33]/45 bg-[#080909]/96 text-white shadow-[0_26px_90px_rgba(0,0,0,0.72)] backdrop-blur-2xl"
+            aria-label="Asistente C.L.E.O."
           >
-            <header className="flex items-center justify-between border-b border-white/10 px-4 py-3.5">
-              <div>
-                <h2 className="text-sm font-bold tracking-[0.18em] text-[#c5ff33]">C.L.E.O.</h2>
-                <p className="mt-0.5 max-w-[290px] truncate text-[10px] text-white/50">Ahora estás viendo: {context.title}</p>
+            <header className="flex items-center justify-between border-b border-white/10 px-4 py-3">
+              <div className="flex items-center gap-2.5">
+                <div className="grid size-9 place-items-center rounded-full border border-[#c5ff33]/40 bg-black">
+                  <CleoDotOrb size={32} thinking={busy} />
+                </div>
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <h2 className="text-sm font-bold tracking-[0.18em] text-[#c5ff33]">C.L.E.O.</h2>
+                    <span className="size-1.5 rounded-full bg-[#c5ff33]" />
+                  </div>
+                  <p className="max-w-[235px] truncate text-[10.5px] text-white/55">
+                    En vivo · {context.title}
+                  </p>
+                </div>
               </div>
-              <button type="button" onClick={() => setOpen(false)} aria-label="Cerrar C.L.E.O." className="grid size-9 place-items-center rounded-full border border-white/15 text-white/65 transition hover:border-[#c5ff33] hover:text-[#c5ff33]"><X className="size-4" /></button>
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Cerrar C.L.E.O."
+                className="grid size-8 place-items-center rounded-full border border-white/15 text-white/70 transition hover:border-[#c5ff33] hover:text-[#c5ff33]"
+              >
+                <X className="size-4" />
+              </button>
             </header>
 
-            <div ref={listRef} className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
-              {messages.map((item, index) => (
-                <div key={`${index}-${item.role}`} className={`flex ${item.role === "user" ? "justify-end" : "justify-start"}`}>
-                  <p className={`max-w-[88%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-[12.5px] leading-relaxed ${item.role === "user" ? "rounded-br-sm bg-[#c5ff33] text-black" : "rounded-bl-sm border border-white/10 bg-white/[0.06] text-white/85"}`}>
+            {/* Mensajes */}
+            <div ref={listRef} className="r4-scroll flex-1 space-y-2.5 overflow-y-auto px-4 py-3.5">
+              {messages.map((item, idx) => (
+                <div key={`${idx}-${item.role}`} className={`flex ${item.role === "user" ? "justify-end" : "justify-start"}`}>
+                  <p
+                    className={`max-w-[88%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-[12.5px] leading-relaxed ${
+                      item.role === "user"
+                        ? "rounded-br-sm bg-[#c5ff33] font-medium text-black"
+                        : "rounded-bl-sm border border-white/10 bg-white/[0.06] text-white/90"
+                    }`}
+                  >
                     {item.text}
                   </p>
                 </div>
               ))}
-              {busy && <p className="text-xs text-[#c5ff33]">C.L.E.O. está pensando…</p>}
+              {busy && (
+                <div className="flex items-center gap-2 text-xs text-[#c5ff33]">
+                  <Sparkles className="size-3.5 animate-pulse" />
+                  <span>C.L.E.O. está escribiendo…</span>
+                </div>
+              )}
             </div>
 
-            <a href={waLink(`Hola Juan, estoy en ${context.title} del sitio RangoT4 y necesito orientación.`)} target="_blank" rel="noreferrer" className="mx-4 mb-2 inline-flex items-center gap-1.5 self-start text-[10px] font-medium text-white/55 transition hover:text-[#c5ff33]">
-              <MessageCircle className="size-3" /> Hablar con Juan por WhatsApp
-            </a>
-            <p className="mx-4 mb-1 text-[9px] leading-relaxed text-white/35">Al enviar, tu pregunta se procesa con OpenAI si la integración está activa. No incluyas datos sensibles.</p>
-            <form onSubmit={send} className="m-3 flex items-end gap-2 rounded-2xl border border-white/15 bg-white/[0.05] p-2 focus-within:border-[#c5ff33]/70">
+            {/* Sugerencias rápidas contextuales según la página actual */}
+            <div className="flex flex-wrap gap-1.5 border-t border-white/8 px-3.5 pt-2.5">
+              {context.suggestions.map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => void sendMessage(chip)}
+                  className="rounded-full border border-white/14 bg-white/[0.04] px-2.5 py-1 text-[10.5px] font-medium text-white/80 transition hover:border-[#c5ff33]/70 hover:text-[#c5ff33]"
+                >
+                  {chip}
+                </button>
+              ))}
+            </div>
+
+            {/* Acceso directo a Juan para pedidos grandes */}
+            <div className="px-3.5 pt-2">
+              <a
+                href={waBigOrderLink(`C.L.E.O. me conectó desde "${context.title}" en rangot4.com.`)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#c5ff33]/90 transition hover:text-[#c5ff33]"
+              >
+                <MessageCircle className="size-3.5" />
+                <span>¿Pedido grande? Habla directo con Juan por WhatsApp →</span>
+              </a>
+            </div>
+
+            {/* Barra de escritura con auto-salto hacia abajo */}
+            <form
+              onSubmit={onSubmit}
+              className="m-3 flex items-end gap-2 rounded-2xl border border-white/16 bg-white/[0.06] p-2 focus-within:border-[#c5ff33]/75"
+            >
               <textarea
                 rows={1}
                 value={input}
-                onChange={(event) => setInput(event.target.value)}
+                onChange={(e) => setInput(e.target.value)}
                 onKeyDown={onKeyDown}
-                placeholder="Escribe tu pregunta…"
+                placeholder="Pregúntame lo que quieras…"
                 aria-label="Escribe tu pregunta a C.L.E.O."
-                className="max-h-24 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-xs text-white outline-none placeholder:text-white/35"
+                className="max-h-24 min-h-8 min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 text-xs leading-snug text-white outline-none placeholder:text-white/40"
               />
-              <button type="submit" disabled={busy || !input.trim()} aria-label="Enviar mensaje" className="grid size-9 shrink-0 place-items-center rounded-xl bg-[#c5ff33] text-black transition hover:bg-[#b2f52b] disabled:opacity-40"><ArrowUp className="size-4" /></button>
+              <button
+                type="submit"
+                disabled={busy || !input.trim()}
+                aria-label="Enviar mensaje"
+                className="grid size-8 shrink-0 place-items-center rounded-xl bg-[#c5ff33] text-black transition hover:brightness-95 disabled:opacity-35"
+              >
+                <ArrowUp className="size-4" strokeWidth={2.5} />
+              </button>
             </form>
           </motion.section>
         )}
       </AnimatePresence>
 
-      <button
-        type="button"
-        onClick={() => setOpen((value) => !value)}
-        aria-expanded={open}
-        aria-label={open ? "Cerrar C.L.E.O." : "Abrir C.L.E.O."}
-        className="group inline-flex h-12 items-center gap-2 rounded-full border border-[#c5ff33]/55 bg-black/90 px-4 text-xs font-bold tracking-[0.12em] text-[#c5ff33] shadow-[0_8px_32px_rgba(0,0,0,0.48)] backdrop-blur transition duration-200 hover:border-[#c5ff33] hover:bg-[#c5ff33] hover:text-black active:scale-95"
-      >
-        {open ? <X className="size-4" /> : <MessageCircle className="size-4" />}
-        <span>C.L.E.O.</span>
-      </button>
+      {/* Fila inferior: globo contextual discreto + botón flotante CLEO (button-1 borde giratorio + button-5 slide verde) */}
+      <div className="flex items-center gap-2.5">
+        <AnimatePresence mode="wait">
+          {!open && bubbleVisible && !bubbleDismissed && (
+            <motion.div
+              key={context.id}
+              initial={{ opacity: 0, x: 12, scale: 0.94 }}
+              animate={{ opacity: 1, x: 0, scale: 1 }}
+              exit={{ opacity: 0, x: 8, scale: 0.94 }}
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+              className="flex max-w-[235px] items-center gap-2 rounded-2xl rounded-br-sm border border-[#c5ff33]/40 bg-[#080909]/92 px-3.5 py-2 text-left text-[11.5px] leading-snug text-white shadow-[0_12px_36px_rgba(0,0,0,0.55)] backdrop-blur-xl sm:max-w-[275px] sm:text-xs"
+            >
+              <button
+                type="button"
+                onClick={() => setOpen(true)}
+                className="flex-1 text-left transition hover:text-[#c5ff33]"
+              >
+                {context.bubble}
+              </button>
+              <button
+                type="button"
+                onClick={() => setBubbleDismissed(true)}
+                aria-label="Ocultar sugerencia"
+                className="grid size-5 shrink-0 place-items-center rounded-full text-white/45 transition hover:bg-white/10 hover:text-white"
+              >
+                <X className="size-3" />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Borde rotatorio neon (abishek1512/button-1) + transición deslizante verde "CLEO" (uilayout.contact/button-5) */}
+        <div className="r4-cleo-ring rounded-full p-[2px] shadow-[0_10px_34px_rgba(197,255,51,0.28)]">
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-expanded={open}
+            aria-label={open ? "Cerrar C.L.E.O." : "Abrir asistente C.L.E.O."}
+            className="group relative flex h-12 min-w-[54px] items-center justify-center overflow-hidden rounded-full bg-[#090a09] px-4 text-xs font-bold tracking-[0.14em] text-[#c5ff33] transition-all duration-300 hover:min-w-[116px] active:scale-95"
+          >
+            {/* Estado reposo: ícono de mensaje verde neón sobre negro */}
+            <span className="flex items-center gap-1.5 transition-all duration-300 group-hover:-translate-y-10 group-hover:opacity-0">
+              {open ? <X className="size-5" /> : <MessageCircle className="size-5" />}
+              <span className="hidden text-[11px] font-bold tracking-[0.16em] text-white/90 sm:inline">CLEO</span>
+            </span>
+
+            {/* Estado hover / press (uilayout.contact/button-5): bloque verde fluorescente sube con "CLEO" */}
+            <span className="absolute inset-0 flex translate-y-11 items-center justify-center gap-1.5 rounded-full bg-[#c5ff33] text-black opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:rounded-none group-hover:opacity-100">
+              {open ? <X className="size-4" strokeWidth={2.6} /> : <MessageCircle className="size-4" strokeWidth={2.5} />}
+              <span className="text-[12px] font-extrabold tracking-[0.16em]">CLEO</span>
+            </span>
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

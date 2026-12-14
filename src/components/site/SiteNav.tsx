@@ -12,7 +12,7 @@ const ITEMS = [
   { label: "Lo nuevo", href: "#nuevo", id: "nuevo" },
   { label: "Modelos", href: "#modelos", id: "modelos" },
   { label: "Texturas", href: "#texturas", id: "texturas" },
-  { label: "C.L.E.O.", href: "#cleo", id: "cleo" },
+  { label: "Pedido", href: "#cleo", id: "cleo" },
   { label: "Clientes", href: "#clientes", id: "clientes" },
   { label: "Contacto", href: "#contacto", id: "contacto" },
 ];

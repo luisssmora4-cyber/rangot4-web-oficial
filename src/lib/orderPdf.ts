@@ -3,6 +3,7 @@ import { groupCartItems, type CartItem, type ModelColorOverride } from "@/contex
 import { getProductColorConfig } from "@/data/catalog";
 import { getMilitaryRank } from "@/data/militaryRanks";
 import type { JacketCustomization } from "@/components/site/JacketCustomizer";
+import type { GenderModel, TurntableAngle } from "@/components/site/JacketTryOn";
 
 export interface SignaturePayload {
   kind: "draw" | "type" | "image" | "pdf";
@@ -41,6 +42,10 @@ export interface OrderPdfData {
   productImages?: Record<string, string>;
   /** Maqueta frontal del modelo seleccionado con logos y nombre aplicados */
   customizationPreview?: string;
+  /** Modelo seleccionado (hombre o mujer) para los montajes fotográficos */
+  modelGender?: GenderModel;
+  /** Montajes fotográficos reales por ángulo (Frente, Espalda, Manga Izq., Manga Der.) */
+  modelMontages?: Partial<Record<TurntableAngle, string>>;
 }
 
 export interface PdfImageBundle {
@@ -137,14 +142,6 @@ async function renderCustomizationPreview(data: OrderPdfData): Promise<string | 
     ctx.fillText(c.rightChest.nameText.trim().toUpperCase().slice(0, 18), 0.365 * canvas.width, 0.415 * canvas.height);
     ctx.restore();
   }
-  if (c.back.text.trim() && !c.leftChest.logoUrl && !c.rightChest.logoUrl) {
-    ctx.save();
-    ctx.fillStyle = "rgba(255,255,255,0.82)";
-    ctx.font = "bold 20px Arial, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText(c.back.text.trim().toUpperCase().slice(0, 24), canvas.width / 2, 0.52 * canvas.height);
-    ctx.restore();
-  }
   return canvas.toDataURL("image/jpeg", 0.9);
 }
 
@@ -171,8 +168,16 @@ export async function preloadOrderPdfImages(data: OrderPdfData): Promise<PdfImag
   return { productImages: map, customizationPreview: await renderCustomizationPreview(data) };
 }
 
+const ANGLE_META: { key: TurntableAngle; label: string }[] = [
+  { key: "front", label: "VISTA FRENTE" },
+  { key: "back", label: "VISTA ESPALDA" },
+  { key: "left", label: "MANGA IZQUIERDA" },
+  { key: "right", label: "MANGA DERECHA" },
+];
+
 /** Construye el documento jsPDF completo con fotos reales de las prendas seleccionadas, facturación agrupada,
- *  paletas de sublimación, ficha de 5 zonas (cm + grados militares + orientación de mangas) y bloque de firma digital. */
+ *  paletas de sublimación, ficha de 5 zonas (cm + grados militares + orientación de mangas), montajes del modelo
+ *  real por ángulo y bloque de firma digital. */
 export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
   const doc = new jsPDF({ unit: "mm", format: "a4" });
   const W = doc.internal.pageSize.getWidth();
@@ -227,16 +232,16 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
   doc.setFontSize(9);
   const leftFields: [string, string][] = [
     ["Modalidad:", data.clientKind],
-    ["Cliente:", data.customerName || "Sin especificar"],
-    ["Correo:", data.email || "Sin especificar"],
+    ["Cliente:", data.customerName || "Por confirmar"],
+    ["Correo:", data.email || "Por confirmar"],
+    ["WhatsApp / Tel.:", data.phone || "Por confirmar"],
   ];
   const rightFields: [string, string][] = [
     ["Empresa / Unidad:", data.clientKind === "Empresa" ? data.companyName || "Por confirmar" : "Particular"],
-    ["WhatsApp / Tel.:", data.phone || "Sin especificar"],
     ["Total de prendas:", `${totalUnits.toLocaleString("es-VE")} unidad(es)`],
     ["Inicio solicitado:", new Date(`${data.productionStart}T12:00:00`).toLocaleDateString("es-VE")],
-    ["Entrega solicitada:", `${new Date(`${data.requestedDelivery}T12:00:00`).toLocaleDateString("es-VE")}${data.isLargeOrder ? " · Revisar lote" : ""}`],
-    ["Tasa referencial BCV:", data.bcvRate ? `${data.bcvRate.toLocaleString("es-VE")} Bs/$${data.bcvRateUpdatedAt ? ` · ${new Date(data.bcvRateUpdatedAt).toLocaleDateString("es-VE")}` : ""}` : "Se confirma al cotizar"],
+    ["Entrega solicitada:", `${new Date(`${data.requestedDelivery}T12:00:00`).toLocaleDateString("es-VE")}${data.isLargeOrder ? " · En coordinación" : ""}`],
+    ["Tasa BCV:", data.bcvRate ? `${data.bcvRate.toLocaleString("es-VE")} Bs/$${data.bcvRateUpdatedAt ? ` · ${new Date(data.bcvRateUpdatedAt).toLocaleDateString("es-VE")}` : ""}` : "Se confirma al cotizar"],
   ];
 
   leftFields.forEach(([k, v], idx) => {
@@ -259,7 +264,7 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
     doc.text(v.slice(0, 38), W / 2 + 34, ry);
   });
 
-  y += 41;
+  y += 36;
 
   // === 2. PRENDAS (CON FOTO REAL DE REFERENCIA), TALLAS Y PALETA DE COLORES ===
   ensureSpace(44);
@@ -368,7 +373,7 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
 
   // Bloque total facturación
   doc.setFillColor(12, 12, 16);
-  doc.roundedRect(W - M - 85, y - 2, 85, 14, 2, 2, "F");
+  doc.roundedRect(W - M - 88, y - 2, 88, 14, 2, 2, "F");
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8.7);
   doc.setTextColor(197, 255, 51);
@@ -406,13 +411,15 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
       title: "Frente Izquierdo",
       detail: c.leftChest.logoUrl
         ? `Logo cargado (${c.leftChest.logoName || "imagen"}) · Tamaño: ${c.leftChest.sizeCm} cm a proporción.`
-        : `Sin logo cargado aún (escala reservada: ${c.leftChest.sizeCm} cm).`,
+        : `Espacio reservado para logotipo principal (escala: ${c.leftChest.sizeCm} cm).`,
       img: c.leftChest.logoUrl,
     },
     {
       title: "Frente Derecho",
       detail: [
-        c.rightChest.nameText.trim() ? `Nombre: "${c.rightChest.nameText.trim().toUpperCase()}" (1,3 cm de alto)` : "Sin nombre",
+        c.rightChest.nameText.trim()
+          ? `Nombre: "${c.rightChest.nameText.trim().toUpperCase()}" (1,3 cm de alto)`
+          : "Espacio opcional para nombre (1,3 cm)",
         rank.id !== "none" ? `Grado FANB: ${rank.label}` : "",
         c.rightChest.logoUrl ? `Logo adicional: ${c.rightChest.logoName || "cargado"} (${c.rightChest.logoSizeCm} cm)` : "",
       ]
@@ -430,7 +437,7 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
           : "",
       ]
         .filter(Boolean)
-        .join(" · ") || "Espalda limpia sin aplicaciones adicionales.",
+        .join(" · ") || "Espalda limpia estándar (escala disponible: 21 - 29 cm).",
       img: c.back.logoUrl || c.back.lowerLogoUrl,
     },
     {
@@ -439,8 +446,8 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
         c.leftSleeve.mode === "logo"
           ? c.leftSleeve.logoUrl
             ? `Bandera/Logo (${c.leftSleeve.logoName || "cargado"}) · ${c.leftSleeve.logoSizeCm} cm a proporción.`
-            : `Sin bandera/logo cargado (escala: ${c.leftSleeve.logoSizeCm} cm).`
-          : `Texto a lo largo: "${c.leftSleeve.text.trim().toUpperCase() || "Por definir"}" · ${c.leftSleeve.textSizeCm} cm · Lectura ${c.leftSleeve.verticalDir === "down" ? "Hombro → Muñeca" : "Muñeca → Hombro"}.`,
+            : `Espacio reservado para bandera o logo (escala: ${c.leftSleeve.logoSizeCm} cm).`
+          : `Texto a lo largo: "${c.leftSleeve.text.trim().toUpperCase() || "Por confirmar"}" · ${c.leftSleeve.textSizeCm} cm · Lectura ${c.leftSleeve.verticalDir === "down" ? "Hombro a Muñeca" : "Muñeca a Hombro"}.`,
       img: c.leftSleeve.mode === "logo" ? c.leftSleeve.logoUrl : null,
     },
     {
@@ -449,8 +456,8 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
         c.rightSleeve.mode === "logo"
           ? c.rightSleeve.logoUrl
             ? `Bandera/Logo (${c.rightSleeve.logoName || "cargado"}) · ${c.rightSleeve.logoSizeCm} cm a proporción.`
-            : `Sin bandera/logo cargado (escala: ${c.rightSleeve.logoSizeCm} cm).`
-          : `Texto a lo largo: "${c.rightSleeve.text.trim().toUpperCase() || "Por definir"}" · ${c.rightSleeve.textSizeCm} cm · Lectura ${c.rightSleeve.verticalDir === "up" ? "Muñeca → Hombro" : "Hombro → Muñeca"}.`,
+            : `Espacio reservado para bandera o logo (escala: ${c.rightSleeve.logoSizeCm} cm).`
+          : `Texto a lo largo: "${c.rightSleeve.text.trim().toUpperCase() || "Por confirmar"}" · ${c.rightSleeve.textSizeCm} cm · Lectura ${c.rightSleeve.verticalDir === "up" ? "Muñeca a Hombro" : "Hombro a Muñeca"}.`,
       img: c.rightSleeve.mode === "logo" ? c.rightSleeve.logoUrl : null,
     },
   ];
@@ -496,37 +503,81 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
     y += noteLines.length * 4.5 + 5;
   }
 
-  // === 5. MAQUETA FRONTAL DEL MODELO CON LOGOS Y NOMBRE ===
-  if (data.customizationPreview) {
+  // === 5. MONTAJE FOTOGRÁFICO REAL DEL MODELO POR ÁNGULO + PRENDA DE REFERENCIA ===
+  const montageList = ANGLE_META.filter((m) => Boolean(data.modelMontages?.[m.key]));
+  if (montageList.length > 0 || data.customizationPreview) {
     doc.addPage();
-    y = 18;
+    y = 16;
     doc.setTextColor(15, 15, 18);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(11);
-    doc.text("5. VISTA PREVIA DEL DISEÑO PERSONALIZADO", M, y);
+    doc.text("5. MONTAJE FOTOGRÁFICO DE REFERENCIA POR ZONA", M, y);
     doc.setDrawColor(220, 222, 228);
     doc.line(M, y + 2, W - M, y + 2);
+    y += 7;
+
+    // Tarjeta compacta del diseño elegido + corte seleccionado
+    const primaryThumb = data.productImages?.[data.manualModelCode];
     doc.setFillColor(247, 248, 250);
     doc.setDrawColor(218, 220, 226);
-    doc.roundedRect(M, y + 8, 112, 145, 2, 2, "FD");
-    safeAddImage(doc, data.customizationPreview, M + 3, y + 10, 106, 141);
+    doc.roundedRect(M, y, W - M * 2, 22, 2, 2, "FD");
+    if (primaryThumb) {
+      doc.setFillColor(255, 255, 255);
+      doc.roundedRect(M + 2.5, y + 2, 15, 18, 1.5, 1.5, "FD");
+      safeAddImage(doc, primaryThumb, M + 3.2, y + 2.8, 13.5, 16.4);
+    }
     doc.setFont("helvetica", "bold");
-    doc.setFontSize(9.5);
-    doc.setTextColor(25, 27, 32);
-    doc.text(data.manualModelName, M + 120, y + 18);
+    doc.setFontSize(9.2);
+    doc.setTextColor(18, 20, 24);
+    doc.text(`Prenda principal: ${data.manualModelName} (${data.manualModelCode})`, M + 22, y + 7.5);
     doc.setFont("helvetica", "normal");
-    doc.setFontSize(8.5);
+    doc.setFontSize(8);
     doc.setTextColor(75, 78, 86);
-    doc.text(`Código: ${data.manualModelCode}`, M + 120, y + 25);
-    doc.text("Maqueta frontal referencial", M + 120, y + 34);
-    doc.text("Las ubicaciones y medidas de cada logo", M + 120, y + 42);
-    doc.text("quedan especificadas en la sección anterior.", M + 120, y + 47);
+    doc.text(
+      `Corte visualizado: ${data.modelGender === "woman" ? "Femenino" : "Masculino"} · Ubicación exacta de logos, nombres y grados por ángulo.`,
+      M + 22,
+      y + 13.5,
+    );
     if (data.isLargeOrder) {
       doc.setFont("helvetica", "bold");
-      doc.setTextColor(116, 144, 16);
-      doc.text("Pedido grande: fecha sujeta a revisión.", M + 120, y + 59);
+      doc.setTextColor(102, 134, 12);
+      doc.text("Pedido corporativo: fecha exacta coordinada directamente con taller.", M + 22, y + 18.5);
     }
-    y += 161;
+    y += 26;
+
+    if (montageList.length > 0) {
+      // 2 vistas = 80×106 mm lado a lado; 3–4 vistas = 58×77 mm en 2×2 para que la firma entre en esta misma Página 2
+      const twoByTwo = montageList.length > 2;
+      const cardW = twoByTwo ? 58 : 80;
+      const cardH = twoByTwo ? 77 : 106;
+      const gapX = 10;
+      const gapY = 5;
+      const rowW = cardW * 2 + gapX;
+      const startX = (W - rowW) / 2;
+
+      montageList.forEach((entry, idx) => {
+        const col = idx % 2;
+        const row = Math.floor(idx / 2);
+        const cx = startX + col * (cardW + gapX);
+        const cy = y + row * (cardH + gapY);
+        const imgUrl = data.modelMontages?.[entry.key];
+        doc.setFillColor(204, 207, 211);
+        doc.setDrawColor(208, 212, 220);
+        doc.roundedRect(cx, cy, cardW, cardH, 2, 2, "FD");
+        if (imgUrl) {
+          safeAddImage(doc, imgUrl, cx + 1, cy + 1, cardW - 2, cardH - 2);
+        }
+      });
+
+      const totalRows = Math.ceil(montageList.length / 2);
+      y += totalRows * (cardH + gapY) + 3;
+    } else if (data.customizationPreview) {
+      doc.setFillColor(247, 248, 250);
+      doc.setDrawColor(218, 220, 226);
+      doc.roundedRect(M, y, 102, 128, 2, 2, "FD");
+      safeAddImage(doc, data.customizationPreview, M + 3, y + 2, 96, 124);
+      y += 134;
+    }
   }
 
   // === 6. FIRMA DIGITAL DE APROBACIÓN DEL CLIENTE ===

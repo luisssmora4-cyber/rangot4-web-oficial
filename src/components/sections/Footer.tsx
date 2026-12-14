@@ -78,7 +78,7 @@ export function Footer() {
                   ["Lo nuevo", "nuevo"],
                   ["Modelos", "modelos"],
                   ["Texturas", "texturas"],
-                  ["C.L.E.O.", "cleo"],
+                  ["Pedido", "cleo"],
                   ["Clientes", "clientes"],
                 ].map(([lbl, id]) => (
                   <li key={id}>

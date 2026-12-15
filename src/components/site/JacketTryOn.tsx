@@ -1,7 +1,7 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Layers, MoveHorizontal, RotateCcw, Sparkles } from "lucide-react";
 import type { CatalogProduct } from "@/data/catalog";
-import { getMilitaryRank, RankInsignia } from "@/data/militaryRanks";
+import { getMilitaryRank, RankInsignia, type MilitaryRank } from "@/data/militaryRanks";
 import type { JacketCustomization } from "@/components/site/JacketCustomizer";
 import { asset } from "@/lib/utils";
 
@@ -18,6 +18,90 @@ export function jacketRefPhoto(angle: TurntableAngle): string {
   return asset(`images/tryon/jacket-${angle}.webp`);
 }
 
+interface SleeveCurve {
+  /** Punto inicial superior (y=455, siempre despejado debajo del escudo superior) */
+  p0: [number, number];
+  /** Punto de control medio siguiendo la curvatura anatómica de la manga */
+  p1: [number, number];
+  /** Punto final inferior (y=830, antes del puño) */
+  p2: [number, number];
+}
+
+// Curvas Bezier medidas directamente sobre el contorno anatómico de cada manga (espacio 1000×1000)
+const SLEEVE_CURVES: Record<string, SleeveCurve> = {
+  "front-left": { p0: [774, 456], p1: [795, 628], p2: [804, 828] },
+  "front-right": { p0: [204, 456], p1: [184, 628], p2: [174, 828] },
+  "back-left": { p0: [203, 456], p1: [181, 628], p2: [170, 828] },
+  "back-right": { p0: [778, 456], p1: [798, 628], p2: [811, 828] },
+  "left-left": { p0: [786, 456], p1: [801, 628], p2: [810, 828] },
+  "right-right": { p0: [205, 456], p1: [191, 628], p2: [184, 828] },
+};
+
+function sleeveCurvePath(curve: SleeveCurve, dir: "down" | "up"): string {
+  const { p0, p1, p2 } = curve;
+  if (dir === "down") {
+    return `M ${p0[0]},${p0[1]} Q ${p1[0]},${p1[1]} ${p2[0]},${p2[1]}`;
+  }
+  return `M ${p2[0]},${p2[1]} Q ${p1[0]},${p1[1]} ${p0[0]},${p0[1]}`;
+}
+
+/** Calcula tamaño de fuente en unidades 1000×1000 garantizando que textos largos nunca toquen el logo superior */
+function fittedSleeveFontUnits(text: string, sizeCm: 5 | 6 | 7): number {
+  const base = sizeCm === 5 ? 27 : sizeCm === 6 ? 33 : 39;
+  const len = Math.max(1, text.trim().length);
+  // Longitud útil de la curva (~352 u); reduce suavemente si el texto supera ~10 caracteres
+  const maxFit = Math.floor(342 / (len * 0.67));
+  return Math.max(15, Math.min(base, maxFit));
+}
+
+function CurvedSleeveSvgText({
+  id,
+  curve,
+  text,
+  sizeCm,
+  dir,
+  lightText = false,
+}: {
+  id: string;
+  curve: SleeveCurve;
+  text: string;
+  sizeCm: 5 | 6 | 7;
+  dir: "down" | "up";
+  lightText?: boolean;
+}) {
+  const clean = text.trim().toUpperCase();
+  if (!clean) return null;
+  const d = sleeveCurvePath(curve, dir);
+  const fontSize = fittedSleeveFontUnits(clean, sizeCm);
+
+  return (
+    <svg
+      viewBox="0 0 1000 1000"
+      className="pointer-events-none absolute inset-0 z-20 h-full w-full overflow-visible"
+      aria-hidden="true"
+    >
+      <defs>
+        <path id={id} d={d} fill="none" />
+      </defs>
+      <text
+        fill={lightText ? "#ffffff" : "#111318"}
+        stroke={lightText ? "rgba(0,0,0,0.72)" : "none"}
+        strokeWidth={lightText ? 3.5 : 0}
+        paintOrder="stroke fill"
+        fontSize={fontSize}
+        fontWeight={900}
+        letterSpacing={clean.length > 14 ? "1.2" : "2.4"}
+        dominantBaseline="central"
+        style={{ fontFamily: 'var(--font-sans), "SF Pro Display", Inter, Arial, sans-serif' }}
+      >
+        <textPath href={`#${id}`} startOffset="50%" textAnchor="middle">
+          {clean}
+        </textPath>
+      </text>
+    </svg>
+  );
+}
+
 interface Props {
   product: CatalogProduct;
   customization: JacketCustomization;
@@ -26,11 +110,9 @@ interface Props {
 }
 
 /** Escenario principal de la chaqueta blanca limpia en 4 ángulos reales de estudio (Frente · 3/4 Manga Izq. ·
- *  Espalda lisa sin corte · 3/4 Manga Der.) con giro lateral por arrastre horizontal y coordenadas calibradas
- *  exactamente al píxel sobre las 4 guías oficiales POSICIONES_LOGO_CHAQUETA*.png.
- *  NOTA: Nunca mezclar clases Tailwind `-translate-x-1/2` (CSS `translate`) con `style.transform` (`translate(-50%,-50%)`),
- *  para garantizar centrado exacto sin doble desplazamiento en Tailwind v4. */
+ *  Espalda lisa sin corte · 3/4 Manga Der.) + "Ver mi diseño" a escala 1:1 idéntica a la chaqueta blanca. */
 export function JacketTryOn({ product, customization, angle, onAngleChange }: Props) {
+  const uid = useId().replace(/:/g, "");
   const [showDesign, setShowDesign] = useState(false);
   const [dragDelta, setDragDelta] = useState(0);
   const dragStartRef = useRef<{ x: number; idx: number } | null>(null);
@@ -38,19 +120,37 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
   const angleIdx = ANGLES.findIndex((a) => a.id === angle);
   const rank = getMilitaryRank(customization.rightChest.rankId);
 
-  // Escalas proporcionales exactas (%) medidas sobre las 4 guías oficiales (1:1)
-  const leftChestW = customization.leftChest.sizeCm === 7 ? "9.0%" : customization.leftChest.sizeCm === 8 ? "10.6%" : "12.2%";
+  // 1. Escalas visuales ampliadas en frente (mantiene etiquetas reales 7 / 8 / 9 cm)
+  const leftChestW =
+    customization.leftChest.sizeCm === 7 ? "11.8%" : customization.leftChest.sizeCm === 8 ? "13.6%" : "15.5%";
   const rightChestLogoW =
-    customization.rightChest.logoSizeCm === 7 ? "42%" : customization.rightChest.logoSizeCm === 8 ? "50%" : "58%";
-  const backMainW = customization.back.sizeCm === 21 ? "23%" : customization.back.sizeCm === 25 ? "28%" : "33%";
+    customization.rightChest.logoSizeCm === 7 ? "10.8%" : customization.rightChest.logoSizeCm === 8 ? "12.6%" : "14.4%";
+
+  // 3. Espalda principal sin tope max-h para que 21 / 25 / 29 cm escalen claramente al tocar cada opción
+  const backMainW =
+    customization.back.sizeCm === 21 ? "23%" : customization.back.sizeCm === 25 ? "29.5%" : "36.5%";
+  const backTextClass =
+    customization.back.sizeCm === 21
+      ? "text-[11px] sm:text-[12.5px]"
+      : customization.back.sizeCm === 25
+        ? "text-[13.5px] sm:text-[15.5px]"
+        : "text-[16px] sm:text-[18.5px]";
   const backLowerW =
     customization.back.lowerSizeCm === 7 ? "10%" : customization.back.lowerSizeCm === 8 ? "12%" : "14%";
-  const leftSleeveLogoW =
-    customization.leftSleeve.logoSizeCm === 6 ? "6.2%" : customization.leftSleeve.logoSizeCm === 7.5 ? "7.4%" : "8.6%";
-  const rightSleeveLogoW =
-    customization.rightSleeve.logoSizeCm === 6 ? "6.2%" : customization.rightSleeve.logoSizeCm === 7.5 ? "7.4%" : "8.6%";
 
-  const sleeveFontPx = (cm: 5 | 6 | 7) => (cm === 5 ? "10px" : cm === 6 ? "12px" : "14px");
+  // 4. Escudos de manga más grandes en las 3 opciones (6 / 7.5 / 9 cm) centrados dentro del bíceps sin sobresalir
+  const leftSleeveLogoW =
+    customization.leftSleeve.logoSizeCm === 6
+      ? "8.4%"
+      : customization.leftSleeve.logoSizeCm === 7.5
+        ? "9.8%"
+        : "11.2%";
+  const rightSleeveLogoW =
+    customization.rightSleeve.logoSizeCm === 6
+      ? "8.4%"
+      : customization.rightSleeve.logoSizeCm === 7.5
+        ? "9.8%"
+        : "11.2%";
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -86,19 +186,26 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
   const tiltY = Math.max(-10, Math.min(10, dragDelta * 0.14));
   const currentDeg = ANGLES[angleIdx]?.deg ?? 0;
   const isDesignCard = showDesign && angle === "front" && Boolean(product.frontImage);
+  // Detecta si la chaqueta de diseño elegido es clara (ej. Sierra Nevada / Arena) para contraste del texto
+  const isLightDesign = product.category === "Claros";
 
-  // Coordenadas exactas de pecho derecho / izquierdo medidas directamente en POSICIONES_LOGO_CHAQUETA*.png
-  // - Frente:    Nombre = (38.4%, 30.8%), Logo pecho izq. = (58.8%, 30.8%)
-  // - 3/4 Izq.:  Nombre = (33.1%, 27.9%), Logo pecho izq. = (54.0%, 28.5%)
-  // - 3/4 Der.:  Nombre = (45.8%, 27.9%), Logo pecho izq. = (65.8%, 28.5%)
+  // Coordenadas calibradas (pecho derecho ligeramente más centrado para que el nombre estándar nunca se salga)
   const chestCoords =
     angle === "front"
-      ? { rx: "38.4%", ry: "30.8%", lx: "58.8%", ly: "30.8%", scale: 1 }
+      ? { rx: "39.0%", ry: "31.0%", lx: "59.0%", ly: "31.0%", scale: 1 }
       : angle === "left"
-        ? { rx: "33.1%", ry: "27.9%", lx: "54.0%", ly: "28.5%", scale: 0.96 }
+        ? { rx: "33.6%", ry: "28.2%", lx: "54.2%", ly: "28.8%", scale: 0.96 }
         : angle === "right"
-          ? { rx: "45.8%", ry: "27.9%", lx: "65.8%", ly: "28.5%", scale: 0.96 }
+          ? { rx: "46.2%", ry: "28.2%", lx: "65.8%", ly: "28.8%", scale: 0.96 }
           : null;
+
+  const rightNameLen = customization.rightChest.nameText.trim().length;
+  const rightNameFontClass =
+    rightNameLen > 16
+      ? "text-[5.5px] sm:text-[6.2px]"
+      : rightNameLen > 11
+        ? "text-[6.2px] sm:text-[6.9px]"
+        : "text-[6.8px] sm:text-[7.6px]";
 
   return (
     <div
@@ -138,7 +245,7 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
         )}
       </div>
 
-      {/* Escenario cuadrado 1:1 — % CSS idéntico 1:1 a las guías 1024×1024 */}
+      {/* Escenario cuadrado 1:1 — % CSS idéntico 1:1 entre maqueta blanca y "Ver mi diseño" */}
       <div
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -151,6 +258,7 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
           className="relative aspect-square w-full max-w-[430px] transition-transform duration-150 ease-out"
           style={{ transform: `rotateY(${tiltY}deg)` }}
         >
+          {/* Las 4 vistas reales de la chaqueta blanca limpia */}
           {ANGLES.map((a) => (
             <img
               key={a.id}
@@ -163,23 +271,23 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
             />
           ))}
 
+          {/* 5. "Ver mi diseño" calibrado exactamente al mismo tamaño y posición 1:1 que la chaqueta blanca */}
           {isDesignCard && product.frontImage && (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-5">
-              <img
-                src={product.frontImage}
-                alt={`Diseño ${product.name}`}
-                draggable={false}
-                className="max-h-full max-w-full object-contain drop-shadow-[0_14px_24px_rgba(0,0,0,0.14)]"
-              />
-            </div>
+            <img
+              src={product.frontImage}
+              alt={`Diseño ${product.name}`}
+              draggable={false}
+              className="pointer-events-none absolute inset-0 h-full w-full object-contain"
+              style={{ transform: "translate(-1.2%, 2.4%) scale(1.046)" }}
+            />
           )}
 
-          {/* ================= CAPAS CALIBRADAS (SIN DOBLE TRANSLATE) ================= */}
+          {/* ================= CAPAS INTERACTIVAS CALIBRADAS ================= */}
 
-          {/* 1. PECHO IZQUIERDO + PECHO DERECHO (Frente y 3/4 Izq./Der.) */}
+          {/* 1. PECHO IZQUIERDO + PECHO DERECHO (Frente, 3/4 Izq./Der. y "Ver mi diseño") */}
           {chestCoords && (
             <div className="pointer-events-none absolute inset-0 z-20">
-              {/* Pecho Izquierdo del usuario (lado derecho visual) — Escudo / Logo principal */}
+              {/* Pecho Izquierdo (lado derecho visual) — Logo principal ampliado (7 / 8 / 9 cm) */}
               {customization.leftChest.logoUrl && (
                 <div
                   className="absolute flex items-center justify-center"
@@ -187,275 +295,244 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
                     left: chestCoords.lx,
                     top: chestCoords.ly,
                     width: leftChestW,
-                    aspectRatio: "1 / 1",
+                    height: leftChestW,
                     transform: `translate(-50%, -50%) scale(${chestCoords.scale})`,
                   }}
                 >
                   <img
                     src={customization.leftChest.logoUrl}
                     alt="Logo pecho izquierdo"
-                    className="max-h-full max-w-full object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.28)]"
+                    className="h-full w-full object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.3)]"
                   />
                 </div>
               )}
 
-              {/* Pecho Derecho del usuario (lado izquierdo visual) — Grado FANB + Nombre 1,3 cm + Logo opcional */}
-              {(rank.id !== "none" ||
-                customization.rightChest.nameText.trim() ||
-                customization.rightChest.logoUrl) && (
+              {/* Pecho Derecho (lado izquierdo visual) — Insignia FANB transparente (SIN caja negra) + Nombre estándar 1,3 cm */}
+              {(rank.id !== "none" || customization.rightChest.nameText.trim()) && (
                 <div
-                  className="absolute flex flex-col items-center gap-0.5 text-center"
+                  className="absolute flex flex-col items-center gap-[2px] text-center"
                   style={{
                     left: chestCoords.rx,
                     top: chestCoords.ry,
-                    width: "16%",
+                    width: "15.5%",
                     transform: `translate(-50%, -50%) scale(${chestCoords.scale})`,
                   }}
                 >
                   {rank.id !== "none" && (
-                    <div className="mb-0.5 flex items-center justify-center rounded bg-black/80 px-1 py-0.5 shadow-sm">
-                      <RankInsignia rankId={rank.id} iconSize={10} />
+                    <div className="flex items-center justify-center">
+                      <RankInsignia rankId={rank.id} iconSize={9} />
                     </div>
                   )}
                   {customization.rightChest.nameText.trim() && (
                     <span
-                      className={`whitespace-nowrap rounded px-1 py-[1px] text-[8.5px] font-extrabold uppercase tracking-[0.04em] sm:text-[9.5px] ${
-                        isDesignCard ? "bg-black/78 text-white shadow-xs" : "text-neutral-950"
+                      className={`max-w-full overflow-hidden text-ellipsis whitespace-nowrap font-extrabold uppercase leading-none tracking-[0.03em] ${rightNameFontClass} ${
+                        isDesignCard && !isLightDesign
+                          ? "text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]"
+                          : "text-neutral-950"
                       }`}
                     >
                       {customization.rightChest.nameText.trim()}
                     </span>
                   )}
-                  {customization.rightChest.logoUrl && (
-                    <div style={{ width: rightChestLogoW, minWidth: "24px" }} className="mt-0.5">
-                      <img
-                        src={customization.rightChest.logoUrl}
-                        alt="Logo pecho derecho"
-                        className="mx-auto max-h-9 max-w-full object-contain drop-shadow"
-                      />
-                    </div>
-                  )}
+                </div>
+              )}
+
+              {/* Logo opcional en pecho derecho (dimensionado directamente relativo a la chaqueta) */}
+              {customization.rightChest.logoUrl && (
+                <div
+                  className="absolute flex items-center justify-center"
+                  style={{
+                    left: chestCoords.rx,
+                    top:
+                      customization.rightChest.nameText.trim() || rank.id !== "none"
+                        ? angle === "front"
+                          ? "39.5%"
+                          : "36.5%"
+                        : chestCoords.ry,
+                    width: rightChestLogoW,
+                    height: rightChestLogoW,
+                    transform: `translate(-50%, -50%) scale(${chestCoords.scale})`,
+                  }}
+                >
+                  <img
+                    src={customization.rightChest.logoUrl}
+                    alt="Logo pecho derecho"
+                    className="h-full w-full object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.3)]"
+                  />
                 </div>
               )}
             </div>
           )}
 
-          {/* 2. MANGA IZQUIERDA (visible en Frente y 3/4 Manga Izq.) */}
-          {!isDesignCard && (angle === "front" || angle === "left") && (
-            <div className="pointer-events-none absolute inset-0 z-20">
+          {/* 2. MANGA IZQUIERDA (Frente, "Ver mi diseño" y 3/4 Manga Izq.) */}
+          {(angle === "front" || angle === "left") && (
+            <>
               {customization.leftSleeve.logoUrl && (
                 <div
-                  className="absolute flex items-center justify-center"
+                  className="pointer-events-none absolute z-20 flex items-center justify-center"
                   style={{
-                    left: angle === "left" ? "77.3%" : "77.1%",
-                    top: "36.2%",
+                    left: angle === "left" ? "76.2%" : "75.6%",
+                    top: "35.4%",
                     width: leftSleeveLogoW,
-                    aspectRatio: "1 / 1",
+                    height: leftSleeveLogoW,
                     transform: "translate(-50%, -50%)",
                   }}
                 >
                   <img
                     src={customization.leftSleeve.logoUrl}
                     alt="Escudo manga izquierda"
-                    className="max-h-full max-w-full object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.28)]"
+                    className="h-full w-full object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.3)]"
                   />
                 </div>
               )}
-              {customization.leftSleeve.text.trim() && (
-                <div
-                  className="absolute flex items-center justify-center"
-                  style={{
-                    left: angle === "left" ? "80.2%" : "79.6%",
-                    top: "59.4%",
-                    transform: `translate(-50%, -50%) rotate(${angle === "left" ? -2.5 : -4}deg)`,
-                  }}
-                >
-                  <span
-                    className="whitespace-nowrap font-black uppercase tracking-[0.08em] text-neutral-950"
-                    style={{
-                      fontSize: sleeveFontPx(customization.leftSleeve.textSizeCm),
-                      writingMode: "vertical-rl",
-                      transform: customization.leftSleeve.verticalDir === "down" ? "rotate(0deg)" : "rotate(180deg)",
-                    }}
-                  >
-                    {customization.leftSleeve.text.trim()}
-                  </span>
-                </div>
-              )}
-            </div>
+              <CurvedSleeveSvgText
+                id={`${uid}-${angle}-ls`}
+                curve={angle === "left" ? SLEEVE_CURVES["left-left"] : SLEEVE_CURVES["front-left"]}
+                text={customization.leftSleeve.text}
+                sizeCm={customization.leftSleeve.textSizeCm}
+                dir={customization.leftSleeve.verticalDir}
+                lightText={isDesignCard && !isLightDesign}
+              />
+            </>
           )}
 
-          {/* 3. MANGA DERECHA (visible en Frente y 3/4 Manga Der.) */}
-          {!isDesignCard && (angle === "front" || angle === "right") && (
-            <div className="pointer-events-none absolute inset-0 z-20">
+          {/* 3. MANGA DERECHA (Frente, "Ver mi diseño" y 3/4 Manga Der.) */}
+          {(angle === "front" || angle === "right") && (
+            <>
               {customization.rightSleeve.logoUrl && (
                 <div
-                  className="absolute flex items-center justify-center"
+                  className="pointer-events-none absolute z-20 flex items-center justify-center"
                   style={{
-                    left: angle === "right" ? "21.5%" : "20.0%",
-                    top: "36.2%",
+                    left: angle === "right" ? "22.6%" : "22.0%",
+                    top: "35.4%",
                     width: rightSleeveLogoW,
-                    aspectRatio: "1 / 1",
+                    height: rightSleeveLogoW,
                     transform: "translate(-50%, -50%)",
                   }}
                 >
                   <img
                     src={customization.rightSleeve.logoUrl}
                     alt="Escudo manga derecha"
-                    className="max-h-full max-w-full object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.28)]"
+                    className="h-full w-full object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.3)]"
                   />
                 </div>
               )}
-              {customization.rightSleeve.text.trim() && (
-                <div
-                  className="absolute flex items-center justify-center"
-                  style={{
-                    left: angle === "right" ? "18.2%" : "17.9%",
-                    top: "59.4%",
-                    transform: `translate(-50%, -50%) rotate(${angle === "right" ? 2.5 : 4}deg)`,
-                  }}
-                >
-                  <span
-                    className="whitespace-nowrap font-black uppercase tracking-[0.08em] text-neutral-950"
-                    style={{
-                      fontSize: sleeveFontPx(customization.rightSleeve.textSizeCm),
-                      writingMode: "vertical-rl",
-                      transform: customization.rightSleeve.verticalDir === "down" ? "rotate(0deg)" : "rotate(180deg)",
-                    }}
-                  >
-                    {customization.rightSleeve.text.trim()}
-                  </span>
-                </div>
-              )}
-            </div>
+              <CurvedSleeveSvgText
+                id={`${uid}-${angle}-rs`}
+                curve={angle === "right" ? SLEEVE_CURVES["right-right"] : SLEEVE_CURVES["front-right"]}
+                text={customization.rightSleeve.text}
+                sizeCm={customization.rightSleeve.textSizeCm}
+                dir={customization.rightSleeve.verticalDir}
+                lightText={isDesignCard && !isLightDesign}
+              />
+            </>
           )}
 
-          {/* 4. VISTA ESPALDA LISA: Principal (21–29 cm) + Inferior cerca del borde (7–9 cm) + Mangas */}
+          {/* 4. VISTA ESPALDA LISA: Principal escalable 21/25/29 cm (SIN tope max-h) + Inferior + Mangas curvas */}
           {!isDesignCard && angle === "back" && (
-            <div className="pointer-events-none absolute inset-0 z-20">
-              {(customization.back.logoUrl || customization.back.text.trim()) && (
-                <div
-                  className="absolute flex flex-col items-center gap-1 text-center"
-                  style={{
-                    left: "48.8%",
-                    top: "36.5%",
-                    width: backMainW,
-                    transform: "translate(-50%, -50%)",
-                  }}
-                >
-                  {customization.back.logoUrl && (
-                    <img
-                      src={customization.back.logoUrl}
-                      alt="Logo espalda principal"
-                      className="max-h-28 max-w-full object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.24)]"
-                    />
-                  )}
-                  {customization.back.text.trim() && (
-                    <span className="max-w-full break-words text-[12px] font-black uppercase leading-tight tracking-[0.06em] text-neutral-950 sm:text-[14px]">
-                      {customization.back.text.trim()}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {(customization.back.lowerLogoUrl || customization.back.lowerText.trim()) && (
-                <div
-                  className="absolute flex flex-col items-center gap-0.5 text-center"
-                  style={{
-                    left: "48.5%",
-                    top: "83.5%",
-                    width: backLowerW,
-                    transform: "translate(-50%, -50%)",
-                  }}
-                >
-                  {customization.back.lowerLogoUrl && (
-                    <img
-                      src={customization.back.lowerLogoUrl}
-                      alt="Logo espalda inferior"
-                      className="max-h-9 max-w-full object-contain drop-shadow"
-                    />
-                  )}
-                  {customization.back.lowerText.trim() && (
-                    <span className="whitespace-nowrap text-[8.5px] font-extrabold uppercase tracking-[0.06em] text-neutral-950 sm:text-[9.5px]">
-                      {customization.back.lowerText.trim()}
-                    </span>
-                  )}
-                </div>
-              )}
-
-              {/* Vista trasera: Manga Izquierda aparece a la izquierda; Manga Derecha a la derecha */}
-              {customization.leftSleeve.logoUrl && (
-                <div
-                  className="absolute flex items-center justify-center"
-                  style={{
-                    left: "20.0%",
-                    top: "36.2%",
-                    width: leftSleeveLogoW,
-                    aspectRatio: "1 / 1",
-                    transform: "translate(-50%, -50%)",
-                  }}
-                >
-                  <img src={customization.leftSleeve.logoUrl} alt="" className="max-h-full max-w-full object-contain" />
-                </div>
-              )}
-              {customization.leftSleeve.text.trim() && (
-                <div
-                  className="absolute flex items-center justify-center"
-                  style={{
-                    left: "17.4%",
-                    top: "59.4%",
-                    transform: "translate(-50%, -50%) rotate(4deg)",
-                  }}
-                >
-                  <span
-                    className="whitespace-nowrap font-black uppercase tracking-[0.08em] text-neutral-950"
+            <>
+              <div className="pointer-events-none absolute inset-0 z-20">
+                {(customization.back.logoUrl || customization.back.text.trim()) && (
+                  <div
+                    className="absolute flex flex-col items-center gap-1 text-center"
                     style={{
-                      fontSize: sleeveFontPx(customization.leftSleeve.textSizeCm),
-                      writingMode: "vertical-rl",
-                      transform: customization.leftSleeve.verticalDir === "down" ? "rotate(0deg)" : "rotate(180deg)",
+                      left: "48.8%",
+                      top: "38.0%",
+                      width: backMainW,
+                      transform: "translate(-50%, -50%)",
                     }}
                   >
-                    {customization.leftSleeve.text.trim()}
-                  </span>
-                </div>
-              )}
+                    {customization.back.logoUrl && (
+                      <div className="flex w-full items-center justify-center" style={{ aspectRatio: "1 / 1" }}>
+                        <img
+                          src={customization.back.logoUrl}
+                          alt="Logo espalda principal"
+                          className="h-full w-full object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.24)]"
+                        />
+                      </div>
+                    )}
+                    {customization.back.text.trim() && (
+                      <span
+                        className={`max-w-full break-words font-black uppercase leading-tight tracking-[0.06em] text-neutral-950 ${backTextClass}`}
+                      >
+                        {customization.back.text.trim()}
+                      </span>
+                    )}
+                  </div>
+                )}
 
-              {customization.rightSleeve.logoUrl && (
-                <div
-                  className="absolute flex items-center justify-center"
-                  style={{
-                    left: "77.3%",
-                    top: "36.2%",
-                    width: rightSleeveLogoW,
-                    aspectRatio: "1 / 1",
-                    transform: "translate(-50%, -50%)",
-                  }}
-                >
-                  <img src={customization.rightSleeve.logoUrl} alt="" className="max-h-full max-w-full object-contain" />
-                </div>
-              )}
-              {customization.rightSleeve.text.trim() && (
-                <div
-                  className="absolute flex items-center justify-center"
-                  style={{
-                    left: "80.2%",
-                    top: "59.4%",
-                    transform: "translate(-50%, -50%) rotate(-4deg)",
-                  }}
-                >
-                  <span
-                    className="whitespace-nowrap font-black uppercase tracking-[0.08em] text-neutral-950"
+                {/* Zona inferior espalda (mantiene posición y proporción exactas aprobadas) */}
+                {(customization.back.lowerLogoUrl || customization.back.lowerText.trim()) && (
+                  <div
+                    className="absolute flex flex-col items-center gap-0.5 text-center"
                     style={{
-                      fontSize: sleeveFontPx(customization.rightSleeve.textSizeCm),
-                      writingMode: "vertical-rl",
-                      transform: customization.rightSleeve.verticalDir === "down" ? "rotate(0deg)" : "rotate(180deg)",
+                      left: "48.5%",
+                      top: "83.5%",
+                      width: backLowerW,
+                      transform: "translate(-50%, -50%)",
                     }}
                   >
-                    {customization.rightSleeve.text.trim()}
-                  </span>
-                </div>
-              )}
-            </div>
+                    {customization.back.lowerLogoUrl && (
+                      <img
+                        src={customization.back.lowerLogoUrl}
+                        alt="Logo espalda inferior"
+                        className="max-h-10 max-w-full object-contain drop-shadow"
+                      />
+                    )}
+                    {customization.back.lowerText.trim() && (
+                      <span className="whitespace-nowrap text-[8px] font-extrabold uppercase tracking-[0.06em] text-neutral-950 sm:text-[9px]">
+                        {customization.back.lowerText.trim()}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {/* Escudos de manga en vista trasera (Manga Izq. a la izquierda, Manga Der. a la derecha) */}
+                {customization.leftSleeve.logoUrl && (
+                  <div
+                    className="absolute flex items-center justify-center"
+                    style={{
+                      left: "21.8%",
+                      top: "35.4%",
+                      width: leftSleeveLogoW,
+                      height: leftSleeveLogoW,
+                      transform: "translate(-50%, -50%)",
+                    }}
+                  >
+                    <img src={customization.leftSleeve.logoUrl} alt="" className="h-full w-full object-contain" />
+                  </div>
+                )}
+                {customization.rightSleeve.logoUrl && (
+                  <div
+                    className="absolute flex items-center justify-center"
+                    style={{
+                      left: "76.0%",
+                      top: "35.4%",
+                      width: rightSleeveLogoW,
+                      height: rightSleeveLogoW,
+                      transform: "translate(-50%, -50%)",
+                    }}
+                  >
+                    <img src={customization.rightSleeve.logoUrl} alt="" className="h-full w-full object-contain" />
+                  </div>
+                )}
+              </div>
+
+              <CurvedSleeveSvgText
+                id={`${uid}-back-ls`}
+                curve={SLEEVE_CURVES["back-left"]}
+                text={customization.leftSleeve.text}
+                sizeCm={customization.leftSleeve.textSizeCm}
+                dir={customization.leftSleeve.verticalDir}
+              />
+              <CurvedSleeveSvgText
+                id={`${uid}-back-rs`}
+                curve={SLEEVE_CURVES["back-right"]}
+                text={customization.rightSleeve.text}
+                sizeCm={customization.rightSleeve.textSizeCm}
+                dir={customization.rightSleeve.verticalDir}
+              />
+            </>
           )}
         </div>
 
@@ -541,8 +618,155 @@ function loadImg(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
+/** Dibuja soles, estrellas o jinetas FANB directamente sobre el canvas SIN fondo negro (efecto PNG transparente) */
+function drawRankInsigniaCanvas(ctx: CanvasRenderingContext2D, rank: MilitaryRank, cx: number, cy: number, scale = 1) {
+  if (rank.kind === "none" || rank.count <= 0) return;
+  ctx.save();
+  if (rank.kind === "chevron") {
+    const w = 18 * scale;
+    const step = 4 * scale;
+    ctx.strokeStyle = "#d9a422";
+    ctx.lineWidth = 2.2 * scale;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    for (let i = 0; i < rank.count; i++) {
+      const y = cy - ((rank.count - 1) * step) / 2 + i * step;
+      ctx.beginPath();
+      ctx.moveTo(cx - w / 2, y + 3 * scale);
+      ctx.lineTo(cx, y - 1.5 * scale);
+      ctx.lineTo(cx + w / 2, y + 3 * scale);
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
+
+  const r = 5.5 * scale;
+  const gap = 12.5 * scale;
+  const startX = cx - ((rank.count - 1) * gap) / 2;
+
+  for (let i = 0; i < rank.count; i++) {
+    const x = startX + i * gap;
+    ctx.save();
+    ctx.translate(x, cy);
+    if (rank.kind === "sun") {
+      // Sol venezolano dorado limpio sin caja negra
+      ctx.fillStyle = "#d9a422";
+      for (let k = 0; k < 12; k++) {
+        ctx.save();
+        ctx.rotate((k * Math.PI) / 6);
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.15);
+        ctx.lineTo(r * 0.24, -r * 0.52);
+        ctx.lineTo(-r * 0.24, -r * 0.52);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.56, 0, Math.PI * 2);
+      ctx.fillStyle = "#f3c64f";
+      ctx.fill();
+      ctx.strokeStyle = "#855a09";
+      ctx.lineWidth = 0.7 * scale;
+      ctx.stroke();
+    } else {
+      // Estrella de 5 puntas dorada o plateada sin caja negra
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const rad = k % 2 === 0 ? r * 1.05 : r * 0.45;
+        const a = -Math.PI / 2 + (k * Math.PI) / 5;
+        const px = Math.cos(a) * rad;
+        const py = Math.sin(a) * rad;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fillStyle = rank.kind === "star-silver" ? "#d5dde8" : "#f0bc38";
+      ctx.fill();
+      ctx.strokeStyle = rank.kind === "star-silver" ? "#475569" : "#7c5206";
+      ctx.lineWidth = 0.8 * scale;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/** Dibuja texto siguiendo la curva Bezier exacta de la manga en el canvas del PDF (sin tocar el escudo) */
+function drawCurvedSleeveTextCanvas(
+  ctx: CanvasRenderingContext2D,
+  S: number,
+  curve: SleeveCurve,
+  text: string,
+  sizeCm: 5 | 6 | 7,
+  dir: "down" | "up",
+) {
+  const clean = text.trim().toUpperCase().slice(0, 22);
+  if (!clean) return;
+  const k = S / 1000;
+  const p0 = dir === "down" ? curve.p0 : curve.p2;
+  const p1 = curve.p1;
+  const p2 = dir === "down" ? curve.p2 : curve.p0;
+
+  const fontUnits = fittedSleeveFontUnits(clean, sizeCm);
+  const px = Math.max(8, Math.round(fontUnits * k));
+
+  ctx.save();
+  ctx.font = `900 ${px}px Arial, sans-serif`;
+  ctx.fillStyle = "#111318";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+
+  // Muestrea puntos a lo largo de la curva cuadrática para calcular longitud real
+  const N = 80;
+  const pts: { x: number; y: number; dist: number; ang: number }[] = [];
+  let acc = 0;
+  let prevX = p0[0] * k;
+  let prevY = p0[1] * k;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const u = 1 - t;
+    const x = (u * u * p0[0] + 2 * u * t * p1[0] + t * t * p2[0]) * k;
+    const y = (u * u * p0[1] + 2 * u * t * p1[1] + t * t * p2[1]) * k;
+    const dx = 2 * u * (p1[0] - p0[0]) + 2 * t * (p2[0] - p1[0]);
+    const dy = 2 * u * (p1[1] - p0[1]) + 2 * t * (p2[1] - p1[1]);
+    if (i > 0) acc += Math.hypot(x - prevX, y - prevY);
+    pts.push({ x, y, dist: acc, ang: Math.atan2(dy, dx) });
+    prevX = x;
+    prevY = y;
+  }
+
+  const totalLen = acc;
+  const letterSpacing = clean.length > 14 ? 0.8 : 1.5;
+  const chars = Array.from(clean);
+  const widths = chars.map((ch) => ctx.measureText(ch).width + letterSpacing);
+  const textTotalW = widths.reduce((a, b) => a + b, 0);
+  let cursor = Math.max(2, (totalLen - textTotalW) / 2);
+
+  const sampleAt = (d: number) => {
+    const clamped = Math.max(0, Math.min(totalLen, d));
+    for (let i = 1; i < pts.length; i++) {
+      if (pts[i].dist >= clamped) return pts[i];
+    }
+    return pts[pts.length - 1];
+  };
+
+  for (let i = 0; i < chars.length; i++) {
+    const half = widths[i] / 2;
+    const pt = sampleAt(cursor + half);
+    ctx.save();
+    ctx.translate(pt.x, pt.y);
+    ctx.rotate(pt.ang);
+    ctx.fillText(chars[i], 0, 0);
+    ctx.restore();
+    cursor += widths[i];
+  }
+  ctx.restore();
+}
+
 /** Genera montajes fotográficos limpios (560×560 JPEG DataURL) de la chaqueta blanca oficial en los ángulos
- *  activos con coordenadas 100% idénticas a las 4 guías POSICIONES_LOGO_CHAQUETA*.png. */
+ *  activos con coordenadas 100% idénticas a la vista previa en vivo. */
 export async function renderModelMontagesForPdf(
   customization: JacketCustomization,
 ): Promise<Partial<Record<TurntableAngle, string>>> {
@@ -581,76 +805,66 @@ export async function renderModelMontagesForPdf(
       ctx.drawImage(im, cx - dw / 2, cy - dh / 2, dw, dh);
     };
 
-    const drawVerticalSleeveText = (
-      text: string,
-      cx: number,
-      cy: number,
-      sizeCm: 5 | 6 | 7,
-      dir: "down" | "up",
-      tiltDeg: number,
-    ) => {
-      if (!text.trim()) return;
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(((dir === "down" ? 90 : -90) + tiltDeg) * (Math.PI / 180));
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillStyle = "#111318";
-      const px = sizeCm === 5 ? 14 : sizeCm === 6 ? 16 : 19;
-      ctx.font = `900 ${px}px Arial, sans-serif`;
-      ctx.fillText(text.trim().toUpperCase().slice(0, 20), 0, 0);
-      ctx.restore();
-    };
-
     const drawChest = async (rxP: number, ryP: number, lxP: number, lyP: number, scale = 1) => {
-      const lcS = (customization.leftChest.sizeCm / 8) * 58 * scale;
+      const lcPct =
+        customization.leftChest.sizeCm === 7 ? 0.118 : customization.leftChest.sizeCm === 8 ? 0.136 : 0.155;
+      const lcS = S * lcPct * scale;
       await drawCenteredImg(customization.leftChest.logoUrl, S * lxP, S * lyP, lcS, lcS);
 
       const rx = S * rxP;
       const ry = S * ryP;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      if (rank.id !== "none") {
-        ctx.fillStyle = "#111318";
-        ctx.fillRect(rx - 32 * scale, ry - 20 * scale, 64 * scale, 13 * scale);
-        ctx.fillStyle = "#facc15";
-        ctx.font = `bold ${Math.round(8.5 * scale)}px Arial, sans-serif`;
-        ctx.fillText(rank.shortLabel.slice(0, 14), rx, ry - 13 * scale);
+      const hasRank = rank.id !== "none";
+      const cleanName = customization.rightChest.nameText.trim().toUpperCase().slice(0, 22);
+
+      if (hasRank) {
+        drawRankInsigniaCanvas(ctx, rank, rx, cleanName ? ry - 7 * scale : ry, scale * 0.9);
       }
-      if (customization.rightChest.nameText.trim()) {
+      if (cleanName) {
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
         ctx.fillStyle = "#111318";
-        ctx.font = `800 ${Math.round(11 * scale)}px Arial, sans-serif`;
-        ctx.fillText(customization.rightChest.nameText.trim().toUpperCase().slice(0, 18), rx, ry + 1);
+        const namePx = Math.round((cleanName.length > 14 ? 7.5 : 8.5) * scale);
+        ctx.font = `800 ${namePx}px Arial, sans-serif`;
+        ctx.fillText(cleanName, rx, hasRank ? ry + 5 * scale : ry, S * 0.145 * scale);
       }
-      const rcS = (customization.rightChest.logoSizeCm / 7) * 40 * scale;
-      await drawCenteredImg(customization.rightChest.logoUrl, rx, ry + 26 * scale, rcS, rcS);
+      if (customization.rightChest.logoUrl) {
+        const rcPct =
+          customization.rightChest.logoSizeCm === 7 ? 0.108 : customization.rightChest.logoSizeCm === 8 ? 0.126 : 0.144;
+        const rcS = S * rcPct * scale;
+        const logoY = cleanName || hasRank ? (ang === "front" ? S * 0.395 : S * 0.365) : ry;
+        await drawCenteredImg(customization.rightChest.logoUrl, rx, logoY, rcS, rcS);
+      }
     };
 
+    const lsPct =
+      customization.leftSleeve.logoSizeCm === 6 ? 0.084 : customization.leftSleeve.logoSizeCm === 7.5 ? 0.098 : 0.112;
+    const rsPct =
+      customization.rightSleeve.logoSizeCm === 6 ? 0.084 : customization.rightSleeve.logoSizeCm === 7.5 ? 0.098 : 0.112;
+
     if (ang === "front") {
-      await drawChest(0.384, 0.308, 0.588, 0.308, 1);
-      const ls = (customization.leftSleeve.logoSizeCm / 7.5) * 42;
-      await drawCenteredImg(customization.leftSleeve.logoUrl, S * 0.771, S * 0.362, ls, ls);
-      drawVerticalSleeveText(
+      await drawChest(0.39, 0.31, 0.59, 0.31, 1);
+      await drawCenteredImg(customization.leftSleeve.logoUrl, S * 0.756, S * 0.354, S * lsPct, S * lsPct);
+      drawCurvedSleeveTextCanvas(
+        ctx,
+        S,
+        SLEEVE_CURVES["front-left"],
         customization.leftSleeve.text,
-        S * 0.796,
-        S * 0.594,
         customization.leftSleeve.textSizeCm,
         customization.leftSleeve.verticalDir,
-        -4,
       );
-      const rs = (customization.rightSleeve.logoSizeCm / 7.5) * 42;
-      await drawCenteredImg(customization.rightSleeve.logoUrl, S * 0.2, S * 0.362, rs, rs);
-      drawVerticalSleeveText(
+      await drawCenteredImg(customization.rightSleeve.logoUrl, S * 0.22, S * 0.354, S * rsPct, S * rsPct);
+      drawCurvedSleeveTextCanvas(
+        ctx,
+        S,
+        SLEEVE_CURVES["front-right"],
         customization.rightSleeve.text,
-        S * 0.179,
-        S * 0.594,
         customization.rightSleeve.textSizeCm,
         customization.rightSleeve.verticalDir,
-        4,
       );
     } else if (ang === "back") {
-      const bmS = (customization.back.sizeCm / 25) * 145;
-      await drawCenteredImg(customization.back.logoUrl, S * 0.488, S * 0.365, bmS, bmS);
+      const bmPct = customization.back.sizeCm === 21 ? 0.23 : customization.back.sizeCm === 25 ? 0.295 : 0.365;
+      const bmS = S * bmPct;
+      await drawCenteredImg(customization.back.logoUrl, S * 0.488, S * 0.38, bmS, bmS);
       if (customization.back.text.trim()) {
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
@@ -659,7 +873,7 @@ export async function renderModelMontagesForPdf(
         ctx.fillText(
           customization.back.text.trim().toUpperCase().slice(0, 26),
           S * 0.488,
-          customization.back.logoUrl ? S * 0.51 : S * 0.37,
+          customization.back.logoUrl ? S * (0.38 + bmPct * 0.56) : S * 0.38,
         );
       }
       const blS = (customization.back.lowerSizeCm / 8) * 52;
@@ -668,56 +882,52 @@ export async function renderModelMontagesForPdf(
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
         ctx.fillStyle = "#111318";
-        ctx.font = "800 11px Arial, sans-serif";
+        ctx.font = "800 10px Arial, sans-serif";
         ctx.fillText(
           customization.back.lowerText.trim().toUpperCase().slice(0, 22),
           S * 0.485,
           customization.back.lowerLogoUrl ? S * 0.885 : S * 0.835,
         );
       }
-      const ls = (customization.leftSleeve.logoSizeCm / 7.5) * 42;
-      await drawCenteredImg(customization.leftSleeve.logoUrl, S * 0.2, S * 0.362, ls, ls);
-      drawVerticalSleeveText(
+      await drawCenteredImg(customization.leftSleeve.logoUrl, S * 0.218, S * 0.354, S * lsPct, S * lsPct);
+      drawCurvedSleeveTextCanvas(
+        ctx,
+        S,
+        SLEEVE_CURVES["back-left"],
         customization.leftSleeve.text,
-        S * 0.174,
-        S * 0.594,
         customization.leftSleeve.textSizeCm,
         customization.leftSleeve.verticalDir,
-        4,
       );
-      const rs = (customization.rightSleeve.logoSizeCm / 7.5) * 42;
-      await drawCenteredImg(customization.rightSleeve.logoUrl, S * 0.773, S * 0.362, rs, rs);
-      drawVerticalSleeveText(
+      await drawCenteredImg(customization.rightSleeve.logoUrl, S * 0.76, S * 0.354, S * rsPct, S * rsPct);
+      drawCurvedSleeveTextCanvas(
+        ctx,
+        S,
+        SLEEVE_CURVES["back-right"],
         customization.rightSleeve.text,
-        S * 0.802,
-        S * 0.594,
         customization.rightSleeve.textSizeCm,
         customization.rightSleeve.verticalDir,
-        -4,
       );
     } else if (ang === "left") {
-      await drawChest(0.331, 0.279, 0.54, 0.285, 0.96);
-      const ls = (customization.leftSleeve.logoSizeCm / 7.5) * 44;
-      await drawCenteredImg(customization.leftSleeve.logoUrl, S * 0.773, S * 0.362, ls, ls);
-      drawVerticalSleeveText(
+      await drawChest(0.336, 0.282, 0.542, 0.288, 0.96);
+      await drawCenteredImg(customization.leftSleeve.logoUrl, S * 0.762, S * 0.354, S * lsPct, S * lsPct);
+      drawCurvedSleeveTextCanvas(
+        ctx,
+        S,
+        SLEEVE_CURVES["left-left"],
         customization.leftSleeve.text,
-        S * 0.802,
-        S * 0.594,
         customization.leftSleeve.textSizeCm,
         customization.leftSleeve.verticalDir,
-        -2.5,
       );
     } else if (ang === "right") {
-      await drawChest(0.458, 0.279, 0.658, 0.285, 0.96);
-      const rs = (customization.rightSleeve.logoSizeCm / 7.5) * 44;
-      await drawCenteredImg(customization.rightSleeve.logoUrl, S * 0.215, S * 0.362, rs, rs);
-      drawVerticalSleeveText(
+      await drawChest(0.462, 0.282, 0.658, 0.288, 0.96);
+      await drawCenteredImg(customization.rightSleeve.logoUrl, S * 0.226, S * 0.354, S * rsPct, S * rsPct);
+      drawCurvedSleeveTextCanvas(
+        ctx,
+        S,
+        SLEEVE_CURVES["right-right"],
         customization.rightSleeve.text,
-        S * 0.182,
-        S * 0.594,
         customization.rightSleeve.textSizeCm,
         customization.rightSleeve.verticalDir,
-        2.5,
       );
     }
 

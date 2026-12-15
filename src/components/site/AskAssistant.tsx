@@ -30,18 +30,39 @@ export function AskAssistant({ model }: Props) {
     el.style.height = `${Math.min(el.scrollHeight, 108)}px`;
   };
 
-  const send = (e?: React.FormEvent) => {
+  const send = async (e?: React.FormEvent) => {
     e?.preventDefault();
     const text = q.trim();
     if (!text || busy) return;
     setBusy(true);
     setAns(null);
-    window.setTimeout(() => {
-      setAns({ q: text, text: reply(text, model) });
-      setBusy(false);
-      setQ("");
-      if (taRef.current) taRef.current.style.height = "auto";
-    }, 1800);
+    let answer = "";
+    try {
+      const host = typeof window !== "undefined" ? window.location.hostname : "";
+      const hasServerlessApi =
+        host === "rangot4.com" || host === "www.rangot4.com" || host.endsWith(".vercel.app");
+      if (!hasServerlessApi) throw new Error("CLEO_STATIC_PREVIEW");
+      const res = await fetch("/api/cleo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: text,
+          context: `Proyectos Nuevos — Modelo en pantalla: ${model.name} (${model.code})`,
+          history: [],
+        }),
+      });
+      if (!res.ok) throw new Error("CLEO_FALLBACK");
+      const data = (await res.json()) as { reply?: string };
+      if (!data.reply?.trim()) throw new Error("CLEO_EMPTY");
+      answer = data.reply.trim();
+    } catch {
+      await new Promise((r) => window.setTimeout(r, 1100));
+      answer = reply(text, model);
+    }
+    setAns({ q: text, text: answer });
+    setBusy(false);
+    setQ("");
+    if (taRef.current) taRef.current.style.height = "auto";
   };
 
   return (

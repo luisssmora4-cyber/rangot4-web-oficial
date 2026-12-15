@@ -31,6 +31,8 @@ export interface LiquidGlassCarouselProps {
   background?: string;
   /** Play the rise-and-grow intro. Ignored when the user prefers reduced motion. */
   entry?: boolean;
+  /** Continuous auto-scroll speed in CSS px/s (>0 glides right-to-left). */
+  autoSpeed?: number;
   className?: string;
   style?: CSSProperties;
   onActiveChange?: (index: number) => void;
@@ -391,6 +393,7 @@ function createCarousel(
     gap: number;
     background: string;
     entry: boolean;
+    autoSpeed: number;
     onActiveChange: (index: number) => void;
     onFocusChange: (open: boolean) => void;
     onEntryDone: (done: boolean) => void;
@@ -398,6 +401,8 @@ function createCarousel(
 ): LiquidGlassCarouselHandle | null {
   const reduced = prefersReducedMotion();
   const entryOn = options.entry && !reduced;
+  const AUTO_SPEED = options.autoSpeed;
+  const AUTO_RESUME_MS = 1400;
   const items = options.items;
   if (items.length === 0) return null;
 
@@ -471,7 +476,7 @@ function createCarousel(
         }
         s.tex = tex;
         recomputeTotal();
-        if (!userInteracted) {
+        if (!userInteracted && AUTO_SPEED === 0) {
           scroll = centerForIndex(0);
           target = scroll;
         }
@@ -560,10 +565,11 @@ function createCarousel(
   let target = scroll;
   let userInteracted = false;
   let velocity = 0;
-  let prevScroll = 0;
+  let prevScroll = scroll;
   let scrollEnergy = 0;
   let pendingFocus: { srcIndex: number } | null = null;
-  let lastInput = performance.now();
+  let lastInput = AUTO_SPEED !== 0 ? 0 : performance.now();
+  let lastTickTime = performance.now();
   let snapped = false;
 
   const rt = new THREE.WebGLRenderTarget(W * dpr, H * dpr);
@@ -1088,6 +1094,7 @@ function createCarousel(
       onComplete: () => {
         focusState.active = false;
         focusState.srcIndex = -1;
+        lastInput = performance.now();
         updateCursor();
       },
     });
@@ -1240,14 +1247,34 @@ function createCarousel(
       raf = 0;
       return;
     }
+    const now = performance.now();
+    const dt = Math.min(0.05, Math.max(0, (now - lastTickTime) / 1000));
+    lastTickTime = now;
+
     if (!dragging) {
       target += velocity;
       velocity *= FRICTION;
       if (Math.abs(velocity) < 0.05) velocity = 0;
-      if (
+
+      const autoReady =
+        AUTO_SPEED !== 0 &&
+        !reduced &&
+        !focusState.active &&
+        !pendingFocus &&
+        !entryActive &&
+        !entrySettled &&
+        Math.abs(velocity) < 0.5 &&
+        now - lastInput > AUTO_RESUME_MS;
+
+      if (autoReady) {
+        const pxPerSec = W < 640 ? AUTO_SPEED * 0.78 : AUTO_SPEED;
+        target += pxPerSec * dt;
+        snapped = false;
+      } else if (
+        AUTO_SPEED === 0 &&
         !snapped &&
         !focusState.active &&
-        performance.now() - lastInput > SNAP_IDLE_MS
+        now - lastInput > SNAP_IDLE_MS
       ) {
         target = centerForIndex(nearestIndex(scroll));
         snapped = true;
@@ -1260,6 +1287,19 @@ function createCarousel(
           ? SNAP_EASE
           : EASE;
     scroll += (target - scroll) * follow;
+
+    if (
+      totalWidth > 0 &&
+      !dragging &&
+      !pendingFocus &&
+      !focusState.active &&
+      Math.abs(scroll) > totalWidth * 8
+    ) {
+      const shift = Math.trunc(scroll / totalWidth) * totalWidth;
+      scroll -= shift;
+      target -= shift;
+      prevScroll -= shift;
+    }
 
     const ci = centerIndex(scroll);
     if (ci !== lastCenter) {
@@ -1288,10 +1328,10 @@ function createCarousel(
 
     lensUniforms.uCenter.value.set(LENS.posX, LENS.posY);
     lensUniforms.uAspect.value = W / H;
-    lensUniforms.uTime.value = performance.now() * 0.001;
+    lensUniforms.uTime.value = now * 0.001;
     const rad = (a: number) => (a * Math.PI) / 180;
     lensUniforms.uRotation.value =
-      rad(LENS.rotation) + rad(LENS.spin) * (performance.now() * 0.001);
+      rad(LENS.rotation) + rad(LENS.spin) * (now * 0.001);
     const fx = focusState.lensFx;
     for (const key of LENS_FX_KEYS) {
       lensUniforms[key].value = lensFxFull[key] * fx;
@@ -1306,6 +1346,7 @@ function createCarousel(
 
   function startLoop() {
     if (!running || raf) return;
+    lastTickTime = performance.now();
     raf = requestAnimationFrame(tick);
   }
 
@@ -1328,7 +1369,8 @@ function createCarousel(
     renderer.setPixelRatio(ratio);
     rt.setSize(W * ratio, H * ratio);
     lensUniforms.uRes.value.set(W * ratio, H * ratio);
-    if (!userInteracted) {
+    lastTickTime = performance.now();
+    if (!userInteracted && AUTO_SPEED === 0) {
       scroll = centerForIndex(0);
       target = scroll;
     }
@@ -1400,6 +1442,7 @@ export function LiquidGlassCarousel({
   gap = 12,
   background = "#ffffff",
   entry = true,
+  autoSpeed = 0,
   className,
   style,
   onActiveChange,
@@ -1433,6 +1476,7 @@ export function LiquidGlassCarousel({
       gap,
       background,
       entry,
+      autoSpeed,
       onActiveChange: (index) => {
         setActive(index);
         onActiveChangeRef.current?.(index);
@@ -1452,7 +1496,7 @@ export function LiquidGlassCarousel({
       engine.destroy();
       engineRef.current = null;
     };
-  }, [items, panelHeight, gap, background, entry]);
+  }, [items, panelHeight, gap, background, entry, autoSpeed]);
 
   useEffect(() => {
     const title = titleRef.current;

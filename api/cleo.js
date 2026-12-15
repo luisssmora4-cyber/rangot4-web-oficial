@@ -24,11 +24,11 @@ TALLAS Y CÁLCULO DE MEDIDAS:
 
 PERSONALIZACIÓN DE 5 ZONAS Y PEDIDOS:
 - Trabajamos desde 1 sola prenda hasta lotes institucionales o corporativos de 5.000 unidades por modelo.
-- En la sección Pedido el cliente gira un modelo (hombre o mujer) en 4 ángulos y personaliza 5 zonas con proporciones exactas:
+- En la sección Pedido el cliente gira la chaqueta en 4 ángulos (Frente, Espalda, Manga Izquierda y Manga Derecha, con opción de «Ver mi diseño») y personaliza 5 zonas con proporciones exactas:
   1) Frente Izquierdo: logotipo principal (7 a 9 cm).
   2) Frente Derecho: nombre/apellido (1,3 cm de alto), grado militar de Venezuela (FANB) y logo opcional (7 a 9 cm).
   3) Espalda: logo/texto principal (21 a 29 cm) + zona inferior (7 a 9 cm).
-  4) Manga Izquierda y 5) Manga Derecha: bandera/logo (6 a 9 cm) o texto vertical a lo largo (5 a 7 cm).
+  4) Manga Izquierda y 5) Manga Derecha: bandera/logo (6 a 9 cm) y/o texto curvo a lo largo de la manga (5 a 7 cm).
 - El formulario genera una Ficha Técnica oficial en PDF firmable con fotos reales y montajes por ángulo.
 
 TIEMPOS DE PRODUCCIÓN Y ATENCIÓN CON JUAN:

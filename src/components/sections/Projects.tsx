@@ -45,6 +45,7 @@ export function Projects() {
           gap={26}
           background="#000000"
           entry={false}
+          autoSpeed={78}
           onActiveChange={setLive}
           className="h-full w-full"
         />

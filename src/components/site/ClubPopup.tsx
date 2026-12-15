@@ -9,10 +9,44 @@ import { asset } from "@/lib/utils";
 
 const SESSION_KEY = "r4-club-popup-seen";
 const STORAGE_KEY = "r4-club-leads";
+const SUBSCRIBED_KEY = "r4-club-subscribed";
+const DISMISS_UNTIL_KEY = "r4-club-dismissed-until";
+const COOKIE_NAME = "r4_club_member";
+const DISMISS_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+
+function hasClubCookie(): boolean {
+  if (typeof document === "undefined") return false;
+  return document.cookie.split(";").some((c) => c.trim().startsWith(`${COOKIE_NAME}=1`));
+}
+
+function setClubCookie(): void {
+  if (typeof document === "undefined") return;
+  const maxAge = 60 * 60 * 24 * 365 * 2; // 2 años
+  document.cookie = `${COOKIE_NAME}=1; Max-Age=${maxAge}; Path=/; SameSite=Lax`;
+}
+
+function shouldSuppressClubPopup(): boolean {
+  if (hasClubCookie()) return true;
+  try {
+    if (localStorage.getItem(SUBSCRIBED_KEY) === "1") return true;
+    // Reconoce también suscripciones guardadas antes de esta actualización
+    const existing = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    if (Array.isArray(existing) && existing.length > 0) {
+      localStorage.setItem(SUBSCRIBED_KEY, "1");
+      setClubCookie();
+      return true;
+    }
+    if (sessionStorage.getItem(SESSION_KEY) === "1") return true;
+    const until = Number(localStorage.getItem(DISMISS_UNTIL_KEY) || "0");
+    if (Number.isFinite(until) && Date.now() < until) return true;
+  } catch {
+    /* sin almacenamiento */
+  }
+  return false;
+}
 
 /** Ventana emergente "Club RangoT4" que aparece a los 4 segundos de entrar al sitio.
- *  Usa video optimizado PC (16:9) o teléfono (9:16), capa oscura con opacidad,
- *  captura teléfono y/o correo (uno o ambos) y sincroniza en tiempo real con Google Sheets. */
+ *  Si la persona ya se suscribió, se guarda de forma permanente (localStorage + cookie) para no volver a aparecer. */
 export function ClubPopup() {
   const [open, setOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(() => (typeof window !== "undefined" ? window.innerWidth < 640 : false));
@@ -28,13 +62,9 @@ export function ClubPopup() {
   }, []);
 
   useEffect(() => {
-    try {
-      if (sessionStorage.getItem(SESSION_KEY) === "1") return;
-    } catch {
-      /* sin almacenamiento */
-    }
+    if (shouldSuppressClubPopup()) return;
     const timer = window.setTimeout(() => {
-      setOpen(true);
+      if (!shouldSuppressClubPopup()) setOpen(true);
     }, 4000);
     return () => window.clearTimeout(timer);
   }, []);
@@ -43,6 +73,7 @@ export function ClubPopup() {
     setOpen(false);
     try {
       sessionStorage.setItem(SESSION_KEY, "1");
+      localStorage.setItem(DISMISS_UNTIL_KEY, String(Date.now() + DISMISS_COOLDOWN_MS));
     } catch {
       /* sin almacenamiento */
     }
@@ -64,10 +95,13 @@ export function ClubPopup() {
       joinedAt: new Date().toISOString(),
       source,
     };
+    setClubCookie();
     try {
       const prev = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-      prev.push(entry);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(prev));
+      const list = Array.isArray(prev) ? prev : [];
+      list.push(entry);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+      localStorage.setItem(SUBSCRIBED_KEY, "1");
       sessionStorage.setItem(SESSION_KEY, "1");
     } catch {
       /* sin almacenamiento */

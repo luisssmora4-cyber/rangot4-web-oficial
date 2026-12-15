@@ -109,7 +109,7 @@ export function Signal() {
       id="senal"
       data-tone="dark"
       aria-label="Mensaje del día"
-      className="relative z-10 flex min-h-[100svh] w-full items-center justify-center overflow-hidden bg-black"
+      className="relative z-10 flex min-h-0 w-full items-center justify-center overflow-hidden bg-black sm:min-h-[100svh]"
     >
       <ShaderBackground className="absolute inset-0 h-full w-full" />
       <div
@@ -118,8 +118,8 @@ export function Signal() {
         style={{ background: "radial-gradient(ellipse 70% 55% at 50% 50%, rgba(0,0,0,0.62), rgba(0,0,0,0) 75%)" }}
       />
 
-      <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-col items-center px-6 py-28 text-center">
-        <div className="relative flex min-h-[9.5rem] w-full items-center justify-center sm:min-h-[12rem]">
+      <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-col items-center px-5 py-16 text-center sm:px-6 sm:py-28">
+        <div className="relative flex min-h-[7rem] w-full items-center justify-center sm:min-h-[12rem]">
           <AnimatePresence mode="wait">
             {searching && (
               <motion.div
@@ -128,11 +128,11 @@ export function Signal() {
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.9 }}
                 transition={{ duration: 0.4 }}
-                className="absolute inset-0 flex flex-col items-center justify-center gap-5"
+                className="absolute inset-0 flex flex-col items-center justify-center gap-4 sm:gap-5"
                 role="status"
               >
                 <ThinkingOrb state="searching" size={64} theme="dark" color="#c5ff33" />
-                <span className="text-lg font-medium tracking-tight text-white/90 sm:text-xl">Buscando señal de ayuda</span>
+                <span className="text-base font-medium tracking-tight text-white/90 sm:text-xl">Buscando señal de ayuda</span>
               </motion.div>
             )}
           </AnimatePresence>
@@ -145,14 +145,14 @@ export function Signal() {
               speed={22}
               boldClass="font-bold text-white"
               lightClass="font-normal text-white/65"
-              className="w-full text-balance text-[clamp(1.75rem,4.6vw,3.75rem)] leading-[1.1] tracking-[-0.025em]"
+              className="w-full text-balance text-[clamp(1.6rem,4.6vw,3.75rem)] leading-[1.12] tracking-[-0.025em]"
               onDone={() => setPhase("done")}
             />
           )}
         </div>
 
         {/* Fila unificada: Señal encontrada al lado de Obtén tu recap */}
-        <div className="mt-10 flex min-h-[3.75rem] flex-wrap items-center justify-center gap-3">
+        <div className="mt-6 flex min-h-[3.5rem] flex-wrap items-center justify-center gap-2.5 sm:mt-10 sm:gap-3">
           <AnimatePresence>
             {found && (
               <motion.div

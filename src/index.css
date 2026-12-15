@@ -256,6 +256,15 @@ body {
   background: rgba(197, 255, 51, 0.55);
 }
 
+/* Carrusel horizontal limpio sin barra nativa visible */
+.r4-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.r4-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

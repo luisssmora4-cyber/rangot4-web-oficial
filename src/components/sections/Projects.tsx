@@ -35,7 +35,7 @@ export function Projects() {
       id="nuevo"
       data-tone="dark"
       aria-label="Proyectos nuevos"
-      className="relative z-10 h-[100svh] min-h-[700px] w-full overflow-hidden bg-black"
+      className="relative z-10 h-[72svh] min-h-[520px] w-full overflow-hidden bg-black sm:h-[100svh] sm:min-h-[700px]"
     >
       {/* Efecto Liquid Glass ocupando el 100% de la pantalla sin cortes ni cajas */}
       <div className="absolute inset-0 z-0">
@@ -53,18 +53,18 @@ export function Projects() {
       {/* Velos superior e inferior sutiles (pointer-events-none) para lectura perfecta de textos y botones */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 z-10 h-44 bg-gradient-to-b from-black/82 via-black/38 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 z-10 h-32 bg-gradient-to-b from-black/82 via-black/38 to-transparent sm:h-44"
       />
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-52 transition-[background] duration-700"
+        className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-40 transition-[background] duration-700 sm:h-52"
         style={{
           background: "linear-gradient(to top, rgba(0,0,0,0.64) 0%, rgba(0,0,0,0.2) 38%, transparent 100%)",
         }}
       />
 
       {/* Textos superiores + barra interactiva inferior flotando por encima del efecto */}
-      <div className="pointer-events-none relative z-20 mx-auto flex h-full w-full max-w-[1520px] flex-col justify-between px-4 pb-5 pt-20 sm:px-8 sm:pb-6 sm:pt-24">
+      <div className="pointer-events-none relative z-20 mx-auto flex h-full w-full max-w-[1520px] flex-col justify-between px-4 pb-4 pt-12 sm:px-8 sm:pb-6 sm:pt-24">
         <header className="grid items-start gap-2 md:grid-cols-[1fr_auto_1fr] md:gap-8">
           <Typed
             as="h2"

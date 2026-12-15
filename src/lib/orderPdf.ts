@@ -3,7 +3,7 @@ import { groupCartItems, type CartItem, type ModelColorOverride } from "@/contex
 import { getProductColorConfig } from "@/data/catalog";
 import { getMilitaryRank } from "@/data/militaryRanks";
 import type { JacketCustomization } from "@/components/site/JacketCustomizer";
-import type { GenderModel, TurntableAngle } from "@/components/site/JacketTryOn";
+import type { TurntableAngle } from "@/components/site/JacketTryOn";
 
 export interface SignaturePayload {
   kind: "draw" | "type" | "image" | "pdf";
@@ -42,9 +42,7 @@ export interface OrderPdfData {
   productImages?: Record<string, string>;
   /** Maqueta frontal del modelo seleccionado con logos y nombre aplicados */
   customizationPreview?: string;
-  /** Modelo seleccionado (hombre o mujer) para los montajes fotográficos */
-  modelGender?: GenderModel;
-  /** Montajes fotográficos reales por ángulo (Frente, Espalda, Manga Izq., Manga Der.) */
+  /** Montajes fotográficos de la chaqueta blanca por ángulo (Frente, Espalda, Manga Izq., Manga Der.) */
   modelMontages?: Partial<Record<TurntableAngle, string>>;
 }
 
@@ -443,22 +441,32 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
     {
       title: "Manga Izquierda",
       detail:
-        c.leftSleeve.mode === "logo"
-          ? c.leftSleeve.logoUrl
-            ? `Bandera/Logo (${c.leftSleeve.logoName || "cargado"}) · ${c.leftSleeve.logoSizeCm} cm a proporción.`
-            : `Espacio reservado para bandera o logo (escala: ${c.leftSleeve.logoSizeCm} cm).`
-          : `Texto a lo largo: "${c.leftSleeve.text.trim().toUpperCase() || "Por confirmar"}" · ${c.leftSleeve.textSizeCm} cm · Lectura ${c.leftSleeve.verticalDir === "down" ? "Hombro a Muñeca" : "Muñeca a Hombro"}.`,
-      img: c.leftSleeve.mode === "logo" ? c.leftSleeve.logoUrl : null,
+        [
+          c.leftSleeve.logoUrl
+            ? `Escudo/Bandera (${c.leftSleeve.logoName || "cargado"}) ${c.leftSleeve.logoSizeCm} cm`
+            : "",
+          c.leftSleeve.text.trim()
+            ? `Texto a lo largo: "${c.leftSleeve.text.trim().toUpperCase()}" (${c.leftSleeve.textSizeCm} cm, ${c.leftSleeve.verticalDir === "down" ? "Hombro a Muneca" : "Muneca a Hombro"})`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" · ") || `Manga izquierda limpia (escudo ${c.leftSleeve.logoSizeCm} cm / texto ${c.leftSleeve.textSizeCm} cm disponibles).`,
+      img: c.leftSleeve.logoUrl,
     },
     {
       title: "Manga Derecha",
       detail:
-        c.rightSleeve.mode === "logo"
-          ? c.rightSleeve.logoUrl
-            ? `Bandera/Logo (${c.rightSleeve.logoName || "cargado"}) · ${c.rightSleeve.logoSizeCm} cm a proporción.`
-            : `Espacio reservado para bandera o logo (escala: ${c.rightSleeve.logoSizeCm} cm).`
-          : `Texto a lo largo: "${c.rightSleeve.text.trim().toUpperCase() || "Por confirmar"}" · ${c.rightSleeve.textSizeCm} cm · Lectura ${c.rightSleeve.verticalDir === "up" ? "Muñeca a Hombro" : "Hombro a Muñeca"}.`,
-      img: c.rightSleeve.mode === "logo" ? c.rightSleeve.logoUrl : null,
+        [
+          c.rightSleeve.logoUrl
+            ? `Escudo/Bandera (${c.rightSleeve.logoName || "cargado"}) ${c.rightSleeve.logoSizeCm} cm`
+            : "",
+          c.rightSleeve.text.trim()
+            ? `Texto a lo largo: "${c.rightSleeve.text.trim().toUpperCase()}" (${c.rightSleeve.textSizeCm} cm, ${c.rightSleeve.verticalDir === "up" ? "Muneca a Hombro" : "Hombro a Muneca"})`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" · ") || `Manga derecha limpia (escudo ${c.rightSleeve.logoSizeCm} cm / texto ${c.rightSleeve.textSizeCm} cm disponibles).`,
+      img: c.rightSleeve.logoUrl,
     },
   ];
 
@@ -503,7 +511,7 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
     y += noteLines.length * 4.5 + 5;
   }
 
-  // === 5. MONTAJE FOTOGRÁFICO REAL DEL MODELO POR ÁNGULO + PRENDA DE REFERENCIA ===
+  // === 5. MONTAJE FOTOGRÁFICO DE LA CHAQUETA BLANCA POR ÁNGULO + PRENDA DE REFERENCIA ===
   const montageList = ANGLE_META.filter((m) => Boolean(data.modelMontages?.[m.key]));
   if (montageList.length > 0 || data.customizationPreview) {
     doc.addPage();
@@ -511,12 +519,12 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
     doc.setTextColor(15, 15, 18);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(11);
-    doc.text("5. MONTAJE FOTOGRÁFICO DE REFERENCIA POR ZONA", M, y);
+    doc.text("5. MONTAJE DE REFERENCIA POR ZONA (CHAQUETA BLANCA)", M, y);
     doc.setDrawColor(220, 222, 228);
     doc.line(M, y + 2, W - M, y + 2);
     y += 7;
 
-    // Tarjeta compacta del diseño elegido + corte seleccionado
+    // Tarjeta compacta del diseño elegido + referencia de maqueta blanca
     const primaryThumb = data.productImages?.[data.manualModelCode];
     doc.setFillColor(247, 248, 250);
     doc.setDrawColor(218, 220, 226);
@@ -534,7 +542,7 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
     doc.setFontSize(8);
     doc.setTextColor(75, 78, 86);
     doc.text(
-      `Corte visualizado: ${data.modelGender === "woman" ? "Femenino" : "Masculino"} · Ubicación exacta de logos, nombres y grados por ángulo.`,
+      "Maqueta blanca de referencia · Ubicación calibrada de logos, nombres, grados FANB y mangas por ángulo.",
       M + 22,
       y + 13.5,
     );
@@ -546,12 +554,12 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
     y += 26;
 
     if (montageList.length > 0) {
-      // 2 vistas = 80×106 mm lado a lado; 3–4 vistas = 58×77 mm en 2×2 para que la firma entre en esta misma Página 2
+      // 2 vistas = 84×84 mm lado a lado; 3–4 vistas = 68×68 mm en 2×2 para que la firma entre en esta misma Página 2
       const twoByTwo = montageList.length > 2;
-      const cardW = twoByTwo ? 58 : 80;
-      const cardH = twoByTwo ? 77 : 106;
+      const cardW = twoByTwo ? 68 : 84;
+      const cardH = twoByTwo ? 68 : 84;
       const gapX = 10;
-      const gapY = 5;
+      const gapY = 6;
       const rowW = cardW * 2 + gapX;
       const startX = (W - rowW) / 2;
 
@@ -561,16 +569,16 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
         const cx = startX + col * (cardW + gapX);
         const cy = y + row * (cardH + gapY);
         const imgUrl = data.modelMontages?.[entry.key];
-        doc.setFillColor(204, 207, 211);
-        doc.setDrawColor(208, 212, 220);
+        doc.setFillColor(119, 119, 119);
+        doc.setDrawColor(195, 198, 206);
         doc.roundedRect(cx, cy, cardW, cardH, 2, 2, "FD");
         if (imgUrl) {
-          safeAddImage(doc, imgUrl, cx + 1, cy + 1, cardW - 2, cardH - 2);
+          safeAddImage(doc, imgUrl, cx + 0.8, cy + 0.8, cardW - 1.6, cardH - 1.6);
         }
       });
 
       const totalRows = Math.ceil(montageList.length / 2);
-      y += totalRows * (cardH + gapY) + 3;
+      y += totalRows * (cardH + gapY) + 4;
     } else if (data.customizationPreview) {
       doc.setFillColor(247, 248, 250);
       doc.setDrawColor(218, 220, 226);

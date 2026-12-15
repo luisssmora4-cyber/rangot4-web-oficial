@@ -219,19 +219,19 @@ export function Textures() {
       onClick={() => {
         if (openTexId) setOpenTexId(null);
       }}
-      className="relative z-10 flex min-h-[100svh] w-full flex-col items-center justify-center overflow-hidden bg-[#060608] px-3.5 py-24 text-white sm:px-8"
+      className="relative z-10 flex min-h-0 w-full flex-col items-center justify-center overflow-hidden bg-[#060608] px-3.5 py-14 text-white sm:min-h-[100svh] sm:px-8 sm:py-24"
     >
       {/* Muro en movimiento continuo derecha → izquierda con fotos mucho más grandes y secuencias variadas */}
       <div
         aria-hidden
-        className={`pointer-events-none absolute inset-[-12%] flex flex-col justify-center gap-5 -rotate-2 transform-gpu transition-all duration-700 ${
+        className={`pointer-events-none absolute inset-[-12%] flex flex-col justify-center gap-4 -rotate-2 transform-gpu transition-all duration-700 sm:gap-5 ${
           unlocked ? "scale-105 opacity-12 blur-[6px]" : "scale-102 opacity-92 blur-[2px]"
         }`}
       >
         {rows.map((row, rIdx) => (
           <div
             key={rIdx}
-            className="r4-tex-row gap-5"
+            className="r4-tex-row gap-4 sm:gap-5"
             style={{
               ["--dur" as string]: row.dur,
               animationPlayState: visible && !unlocked ? "running" : "paused",
@@ -240,7 +240,7 @@ export function Textures() {
             {[...row.items, ...row.items].map((t, idx) => (
               <div
                 key={`${rIdx}-${t.id}-${idx}`}
-                className="relative h-[300px] w-[240px] shrink-0 overflow-hidden rounded-3xl border border-white/15 bg-neutral-900 shadow-2xl sm:h-[420px] sm:w-[330px]"
+                className="relative h-[220px] w-[180px] shrink-0 overflow-hidden rounded-3xl border border-white/15 bg-neutral-900 shadow-2xl sm:h-[420px] sm:w-[330px]"
               >
                 <img src={t.src} alt="" loading="lazy" className="h-full w-full object-cover" />
               </div>

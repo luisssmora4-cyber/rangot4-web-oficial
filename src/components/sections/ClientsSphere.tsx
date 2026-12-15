@@ -22,8 +22,8 @@ export function ClientsSphere() {
   useEffect(() => {
     const sync = () => {
       const w = window.innerWidth;
-      if (w < 430) setSize(Math.min(360, w - 20));
-      else if (w < 640) setSize(420);
+      if (w < 430) setSize(Math.min(320, w - 24));
+      else if (w < 640) setSize(348);
       else if (w < 1024) setSize(520);
       else if (w < 1340) setSize(590);
       else setSize(660);
@@ -52,9 +52,9 @@ export function ClientsSphere() {
       id="clientes"
       data-tone="light"
       aria-label="Clientes RangoT4"
-      className="relative z-10 flex min-h-[100svh] w-full items-center overflow-hidden bg-[#ececec] px-3 py-20 text-neutral-900 sm:px-8 sm:py-24"
+      className="relative z-10 flex min-h-0 w-full items-center overflow-hidden bg-[#ececec] px-3 py-12 text-neutral-900 sm:min-h-[100svh] sm:px-8 sm:py-24"
     >
-      <div className="mx-auto grid w-full max-w-[1520px] grid-cols-1 items-center gap-6 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-4">
+      <div className="mx-auto grid w-full max-w-[1520px] grid-cols-1 items-center gap-4 lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:gap-4">
         {/* Columna izquierda: título escrito + agranda al hover + CTA */}
         <div className="flex flex-col items-center text-center lg:items-start lg:text-left">
           <div className="origin-center cursor-default transition-transform duration-300 ease-out hover:scale-[1.07] lg:origin-left">
@@ -65,11 +65,11 @@ export function ClientsSphere() {
               segments={mdSegs("**En terreno** con quienes exigen **más.**")}
               boldClass="font-bold text-neutral-950"
               lightClass="font-normal text-neutral-700"
-              className="max-w-xs text-[clamp(1.75rem,3vw,2.65rem)] leading-[1.08] tracking-[-0.03em]"
+              className="max-w-xs text-[clamp(1.65rem,3vw,2.65rem)] leading-[1.08] tracking-[-0.03em]"
             />
           </div>
 
-          <div className="mt-8 flex items-center gap-3">
+          <div className="mt-5 flex items-center gap-3 sm:mt-8">
             <div className="grid size-12 place-items-center rounded-full bg-neutral-950 shadow-md">
               <ThinkingOrb state="working" size={32} theme="dark" color="#c5ff33" paused={!visible} />
             </div>

@@ -462,19 +462,39 @@ export function PdfSignatureWorkflow({ stage, data, whatsappHref, onStageChange,
                       <div className="rounded-xl border border-neutral-200 p-2.5">
                         <span className="block text-[10px] font-bold uppercase text-neutral-500">Mangas Izq. / Der.</span>
                         <span className="block text-[11px] text-neutral-800">
-                          Izq.: {data.customization.leftSleeve.mode === "logo" ? `Logo ${data.customization.leftSleeve.logoSizeCm} cm` : `"${data.customization.leftSleeve.text || "—"}" (${data.customization.leftSleeve.textSizeCm} cm)`}
+                          Izq.:{" "}
+                          {[
+                            data.customization.leftSleeve.logoUrl
+                              ? `Escudo (${data.customization.leftSleeve.logoSizeCm} cm)`
+                              : "",
+                            data.customization.leftSleeve.text.trim()
+                              ? `"${data.customization.leftSleeve.text.trim().toUpperCase()}" (${data.customization.leftSleeve.textSizeCm} cm)`
+                              : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" + ") || "Limpia"}
                         </span>
                         <span className="block text-[11px] text-neutral-800">
-                          Der.: {data.customization.rightSleeve.mode === "logo" ? `Logo ${data.customization.rightSleeve.logoSizeCm} cm` : `"${data.customization.rightSleeve.text || "—"}" (${data.customization.rightSleeve.textSizeCm} cm)`}
+                          Der.:{" "}
+                          {[
+                            data.customization.rightSleeve.logoUrl
+                              ? `Escudo (${data.customization.rightSleeve.logoSizeCm} cm)`
+                              : "",
+                            data.customization.rightSleeve.text.trim()
+                              ? `"${data.customization.rightSleeve.text.trim().toUpperCase()}" (${data.customization.rightSleeve.textSizeCm} cm)`
+                              : "",
+                          ]
+                            .filter(Boolean)
+                            .join(" + ") || "Limpia"}
                         </span>
                       </div>
                     </div>
 
-                    {/* Montajes fotográficos reales por ángulo incluidos en el PDF */}
+                    {/* Montajes de la chaqueta blanca por ángulo incluidos en el PDF */}
                     {data.modelMontages && Object.keys(data.modelMontages).length > 0 && (
                       <div className="mt-3">
                         <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-wider text-neutral-500">
-                          Montaje fotográfico de referencia incluido en tu PDF
+                          Maqueta blanca por ángulo incluida en tu PDF
                         </span>
                         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                           {(["front", "back", "left", "right"] as const).map((k) => {
@@ -483,12 +503,12 @@ export function PdfSignatureWorkflow({ stage, data, whatsappHref, onStageChange,
                             return (
                               <div
                                 key={k}
-                                className="overflow-hidden rounded-xl border border-neutral-200 bg-[#cfd4da]"
+                                className="overflow-hidden rounded-xl border border-neutral-200 bg-[#777777]"
                               >
                                 <img
                                   src={url}
                                   alt={`Montaje vista ${k}`}
-                                  className="aspect-[3/4] w-full object-cover"
+                                  className="aspect-square w-full object-cover"
                                 />
                               </div>
                             );

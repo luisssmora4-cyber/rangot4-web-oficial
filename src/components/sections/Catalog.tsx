@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { AnimatePresence, motion } from "framer-motion";
 import { gsap } from "gsap";
-import { ChevronLeft, ChevronRight, MessageCircle, Minus, Plus, Shirt, ShoppingCart } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, MessageCircle, Minus, Plus, Shirt, ShoppingCart } from "lucide-react";
 import {
   ADULT_SIZES,
   CALZADO_A1WIN,
@@ -775,19 +777,87 @@ function A1WinSneakerCard({
   );
 }
 
-/** 5 · Modelos existentes (Catálogo oficial):
- *  Botones StarButton verde fluorescente para Chaquetas (Cortaviento 25 / Cuello Mao / Cuello Presentación),
- *  Calzados A1WIN ($45,99 con animación de cambio de color) y Franelas (Manga corta / Manga larga / Sin manga). */
+/** 10 chaquetas Cortaviento seleccionadas cubriendo toda la paleta cromática
+ *  (Oscuros → Tricolor → Brasa → Acero → Azules → Verdes → Arena → Rojo Fuego) */
+const FEATURED_JACKET_CODES = [
+  "R4-CV-001",
+  "R4-CV-005",
+  "R4-CV-008",
+  "R4-CV-013",
+  "R4-CV-017",
+  "R4-CV-023",
+  "R4-CV-024",
+  "R4-CV-030",
+  "R4-CV-034",
+  "R4-CV-040",
+];
+
+/** 5 · Vitrina editorial estilo On.com + Vista dedicada de Catálogo Completo:
+ *  - Inicio (#modelos): Fila 1 con 10 chaquetas Cortaviento en carrusel horizontal (4 visibles en PC con flechas ‹ ›,
+ *    deslizable al tacto en móvil) + enlace directo "Ver catálogo completo (40) →"; Fila 2 con Calzados A1WIN Pro
+ *    ($55 BCV) + tarjeta de acceso rápido al catálogo completo y pedidos corporativos.
+ *  - Catálogo Completo (overlay pantalla completa / #catalogo): 40 Cortaviento, Cuello Mao, Cuello Presentación,
+ *    Calzados A1WIN y Franelas con filtros StarButton verde fluorescente y botón "← Volver al inicio". */
 export function Catalog() {
-  const [ref, seen] = useInView<HTMLElement>(0.12);
+  const [ref, seen] = useInView<HTMLElement>(0.02);
   const { totalQty, setCartOpen } = useCart();
 
+  // Estado de la vitrina principal (#modelos)
+  const [openId, setOpenId] = useState<string | null>(null);
+  const openScrollYRef = useRef(0);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [canPrev, setCanPrev] = useState(false);
+  const [canNext, setCanNext] = useState(true);
+  const [scrollProgress, setScrollProgress] = useState(0);
+
+  // Estado del Catálogo Completo dedicado (#catalogo)
+  const [catalogOpen, setCatalogOpen] = useState(false);
   const [mainCat, setMainCat] = useState<MainCategory>("chaquetas");
   const [jacketSub, setJacketSub] = useState<JacketSubType>("cortaviento");
   const [shirtSub, setShirtSub] = useState<ShirtSubType>("manga-corta");
-  const [openId, setOpenId] = useState<string | null>(null);
-  const openScrollYRef = useRef(0);
+  const [modalOpenId, setModalOpenId] = useState<string | null>(null);
+  const modalBodyRef = useRef<HTMLDivElement>(null);
 
+  const featuredJackets = useMemo(() => {
+    const picked = FEATURED_JACKET_CODES.map((code) => CATALOGO_MODELOS.find((m) => m.code === code)).filter(
+      (m): m is CatalogProduct => Boolean(m),
+    );
+    return picked.length >= 10 ? picked : CATALOGO_MODELOS.slice(0, 10);
+  }, []);
+
+  const syncTrackState = useCallback(() => {
+    const el = trackRef.current;
+    if (!el) return;
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    setCanPrev(el.scrollLeft > 8);
+    setCanNext(el.scrollLeft < maxScroll - 8);
+    setScrollProgress(maxScroll > 0 ? el.scrollLeft / maxScroll : 0);
+  }, []);
+
+  useEffect(() => {
+    syncTrackState();
+    window.addEventListener("resize", syncTrackState);
+    return () => window.removeEventListener("resize", syncTrackState);
+  }, [syncTrackState]);
+
+  const scrollTrack = (dir: -1 | 1) => {
+    const el = trackRef.current;
+    if (!el) return;
+    if (openId) setOpenId(null);
+    const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+    const step = Math.max(260, Math.round(el.clientWidth * 0.78));
+    const target = Math.max(0, Math.min(maxScroll, el.scrollLeft + dir * step));
+    gsap.killTweensOf(el);
+    gsap.to(el, {
+      scrollLeft: target,
+      duration: 0.45,
+      ease: "power2.out",
+      onUpdate: syncTrackState,
+      onComplete: syncTrackState,
+    });
+  };
+
+  // Cierra la cápsula abierta si el usuario desliza verticalmente en la vitrina
   useEffect(() => {
     if (!openId) return;
     openScrollYRef.current = window.scrollY;
@@ -799,6 +869,57 @@ export function Catalog() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, [openId]);
+
+  const openFullCatalog = useCallback((cat: MainCategory = "chaquetas", sub?: JacketSubType | ShirtSubType) => {
+    setOpenId(null);
+    setModalOpenId(null);
+    setMainCat(cat);
+    if (cat === "chaquetas" && sub) setJacketSub(sub as JacketSubType);
+    if (cat === "franelas" && sub) setShirtSub(sub as ShirtSubType);
+    setCatalogOpen(true);
+    if (typeof window !== "undefined" && window.location.hash !== "#catalogo") {
+      window.history.replaceState(null, "", "#catalogo");
+    }
+  }, []);
+
+  const closeFullCatalog = useCallback(() => {
+    setCatalogOpen(false);
+    setModalOpenId(null);
+    if (typeof window !== "undefined" && window.location.hash === "#catalogo") {
+      window.history.replaceState(null, "", "#modelos");
+    }
+  }, []);
+
+  // Sincronización con hash #catalogo, tecla Escape y evento r4:close-catalog (desde CartDrawer)
+  useEffect(() => {
+    if (window.location.hash === "#catalogo") {
+      setCatalogOpen(true);
+    }
+    const onHash = () => {
+      if (window.location.hash === "#catalogo") setCatalogOpen(true);
+    };
+    const onExternalClose = () => closeFullCatalog();
+    window.addEventListener("hashchange", onHash);
+    window.addEventListener("r4:close-catalog", onExternalClose);
+    return () => {
+      window.removeEventListener("hashchange", onHash);
+      window.removeEventListener("r4:close-catalog", onExternalClose);
+    };
+  }, [closeFullCatalog]);
+
+  useEffect(() => {
+    if (!catalogOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeFullCatalog();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [catalogOpen, closeFullCatalog]);
 
   const displayedProducts: CatalogProduct[] =
     mainCat === "chaquetas"
@@ -814,15 +935,19 @@ export function Catalog() {
       ref={ref}
       id="modelos"
       data-tone="light"
-      aria-label="Catálogo de modelos existentes"
+      aria-label="Productos destacados y catálogo RangoT4"
       onClick={() => {
         if (openId) setOpenId(null);
       }}
-      className="relative z-10 min-h-[100svh] w-full bg-[#ececec] px-3.5 py-24 text-neutral-900 sm:px-8"
+      className="relative z-10 w-full bg-[#ececec] px-3.5 py-12 text-neutral-900 sm:px-8 sm:py-20"
     >
       <div className="mx-auto max-w-[1480px]">
-        <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
+        {/* Cabecera compacta de vitrina */}
+        <header className="mb-6 flex flex-wrap items-end justify-between gap-3 sm:mb-8">
           <div>
+            <span className="inline-block text-[10.5px] font-bold uppercase tracking-[0.22em] text-neutral-500">
+              Productos RangoT4
+            </span>
             <Typed
               as="h2"
               start={seen}
@@ -830,31 +955,39 @@ export function Catalog() {
               segments={mdSegs("**Ve, escoge** y **compra.**")}
               boldClass="font-bold text-neutral-950"
               lightClass="font-normal text-neutral-600"
-              className="text-[clamp(1.75rem,3vw,2.75rem)] leading-tight tracking-[-0.03em]"
+              className="mt-0.5 text-[clamp(1.6rem,3vw,2.65rem)] leading-tight tracking-[-0.03em]"
             />
-            <p className="mt-1 text-xs text-neutral-500 sm:text-sm">
-              Explora nuestras líneas de confección y calzado. Toca cualquier cápsula para elegir talla y agregar al carrito.
-            </p>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                openFullCatalog("chaquetas", "cortaviento");
+              }}
+              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-neutral-950 px-4 text-xs font-bold text-[#c5ff33] shadow-sm transition hover:bg-neutral-800"
+            >
+              <span>Ver catálogo completo</span>
+              <ArrowRight className="size-3.5" />
+            </button>
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 setCartOpen(true);
               }}
-              className="inline-flex h-10 items-center gap-2 rounded-full border border-black/12 bg-white px-4 text-xs font-semibold text-neutral-900 shadow-xs transition hover:border-black/30"
+              className="inline-flex h-10 items-center gap-2 rounded-full border border-black/12 bg-white px-3.5 text-xs font-semibold text-neutral-900 shadow-xs transition hover:border-black/30"
             >
               <ShoppingCart className="size-3.5" />
-              <span>Carrito</span>
+              <span className="hidden sm:inline">Carrito</span>
               <span className="grid h-5 min-w-[20px] place-items-center rounded-full bg-neutral-950 px-1.5 text-[10.5px] font-bold text-[#c5ff33] tabular-nums">
                 {totalQty}
               </span>
             </button>
             <svg
               viewBox={`0 0 ${RANGOT4_LOGO_VIEWBOX[0]} ${RANGOT4_LOGO_VIEWBOX[1]}`}
-              className="hidden h-7 w-auto fill-neutral-950 sm:block"
+              className="hidden h-7 w-auto fill-neutral-950 md:block"
               aria-label="RangoT4"
             >
               <path d={RANGOT4_LOGO_PATH} />
@@ -862,144 +995,414 @@ export function Catalog() {
           </div>
         </header>
 
-        {/* Selector principal con efecto StarButton verde fluorescente: Chaquetas · Calzados · Franelas + WhatsApp Pedidos Grandes */}
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="mb-4 flex flex-wrap items-center gap-2.5 sm:gap-3"
-          role="tablist"
-          aria-label="Categorías de catálogo"
-        >
-          {(
-            [
-              { id: "chaquetas", label: "Chaquetas" },
-              { id: "calzados", label: "Calzados" },
-              { id: "franelas", label: "Franelas" },
-            ] as const
-          ).map((tab) => {
-            const active = mainCat === tab.id;
-            return (
-              <StarButton
-                key={tab.id}
-                role="tab"
-                aria-selected={active}
-                lightColor="#c5ff33"
-                glowAura={active}
-                duration={active ? 2.1 : 3.6}
-                onClick={() => {
-                  setMainCat(tab.id);
-                  setOpenId(null);
-                }}
-                className={`h-10 px-5 text-xs font-bold sm:h-11 sm:px-6 sm:text-[13.5px] ${
-                  active
-                    ? "border-[#c5ff33] bg-[#0b0c0f] text-[#c5ff33] shadow-[0_8px_24px_rgba(197,255,51,0.22)]"
-                    : "border-black/20 bg-neutral-900/85 text-white/80 opacity-85 hover:opacity-100"
-                }`}
-              >
-                {tab.label}
-              </StarButton>
-            );
-          })}
-
-          <a
-            href={waBigOrderLink("Te escribo desde el catálogo de rangot4.com para cotizar al mayor.")}
-            target="_blank"
-            rel="noreferrer"
-            className="inline-flex h-10 items-center gap-2 rounded-full border border-neutral-950/15 bg-white px-4 text-xs font-bold text-neutral-950 shadow-xs transition hover:border-[#8cc400] hover:bg-[#c5ff33] hover:text-black sm:ml-auto sm:h-11 sm:px-5"
-          >
-            <MessageCircle className="size-3.5 text-neutral-900" />
-            <span>Pedidos grandes · Cotizar por WhatsApp</span>
-          </a>
-        </div>
-
-        {/* Sub-secciones según categoría activa */}
-        {mainCat === "chaquetas" && (
-          <div onClick={(e) => e.stopPropagation()} className="mb-7 flex flex-wrap items-center gap-2">
-            {JACKET_SUBS.map((sub) => {
-              const active = jacketSub === sub.id;
-              return (
-                <button
-                  key={sub.id}
-                  type="button"
-                  onClick={() => {
-                    setJacketSub(sub.id);
-                    setOpenId(null);
-                  }}
-                  className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition ${
-                    active
-                      ? "border-neutral-950 bg-neutral-950 text-[#c5ff33] shadow-sm"
-                      : "border-black/12 bg-white text-neutral-700 hover:border-black/35 hover:text-neutral-950"
-                  }`}
-                >
-                  {sub.label}
-                </button>
-              );
-            })}
-            {jacketSub === "cortaviento" && (
-              <span className="ml-auto hidden text-[11px] font-medium text-neutral-500 md:inline">
-                Ordenado por gama: Oscuros → Azules → Verdes → Claros y Fuertes · Precios a tasa BCV
+        {/* =====================================================================
+            FILA 1 · CHAQUETAS (10 destacadas en carrusel horizontal · 4 visibles en PC)
+           ===================================================================== */}
+        <div>
+          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 sm:mb-4">
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              <h3 className="text-lg font-bold tracking-tight text-neutral-950 sm:text-2xl">Chaquetas</h3>
+              <span className="text-xs font-medium text-neutral-500">
+                10 destacadas · $69,99 BCV
               </span>
-            )}
-          </div>
-        )}
+            </div>
 
-        {mainCat === "franelas" && (
-          <div onClick={(e) => e.stopPropagation()} className="mb-7 flex flex-wrap items-center gap-2">
-            {SHIRT_SUBS.map((sub) => {
-              const active = shirtSub === sub.id;
-              return (
+            <div onClick={(e) => e.stopPropagation()} className="flex items-center gap-2 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => openFullCatalog("chaquetas", "cortaviento")}
+                className="group inline-flex items-center gap-1 text-xs font-bold text-neutral-900 underline decoration-neutral-400 underline-offset-4 transition hover:text-black hover:decoration-neutral-950 sm:text-[13px]"
+              >
+                <span>Ver todas ({CATALOGO_MODELOS.length})</span>
+                <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+              </button>
+
+              <div className="flex items-center gap-1.5">
                 <button
-                  key={sub.id}
                   type="button"
-                  onClick={() => {
-                    setShirtSub(sub.id);
-                    setOpenId(null);
-                  }}
-                  className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition ${
-                    active
-                      ? "border-neutral-950 bg-neutral-950 text-[#c5ff33] shadow-sm"
-                      : "border-black/12 bg-white text-neutral-700 hover:border-black/35 hover:text-neutral-950"
-                  }`}
+                  onClick={() => scrollTrack(-1)}
+                  disabled={!canPrev}
+                  aria-label="Chaquetas anteriores"
+                  className="grid size-8 place-items-center rounded-full border border-black/15 bg-white text-neutral-900 shadow-xs transition hover:border-black/40 hover:bg-neutral-950 hover:text-[#c5ff33] disabled:cursor-not-allowed disabled:opacity-30 sm:size-9"
                 >
-                  {sub.label}
+                  <ChevronLeft className="size-4" strokeWidth={2.4} />
                 </button>
-              );
-            })}
+                <button
+                  type="button"
+                  onClick={() => scrollTrack(1)}
+                  disabled={!canNext}
+                  aria-label="Siguientes chaquetas"
+                  className="grid size-8 place-items-center rounded-full border border-black/15 bg-white text-neutral-900 shadow-xs transition hover:border-black/40 hover:bg-neutral-950 hover:text-[#c5ff33] disabled:cursor-not-allowed disabled:opacity-30 sm:size-9"
+                >
+                  <ChevronRight className="size-4" strokeWidth={2.4} />
+                </button>
+              </div>
+            </div>
           </div>
-        )}
 
-        {mainCat === "calzados" && (
-          <div className="mb-7 flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-2 rounded-full border border-black/10 bg-white px-4 py-1.5 text-xs font-semibold text-neutral-800">
-              Línea A1WIN · 3 combinaciones oficiales en la misma cápsula · Oferta $55 BCV (antes $69,99)
-            </span>
-          </div>
-        )}
-
-        {/* GRID DE CÁPSULAS: 4 columnas en PC, 2 columnas en teléfono */}
-        {mainCat === "calzados" ? (
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5">
-            <A1WinSneakerCard
-              seen={seen}
-              open={openId === CALZADO_A1WIN.id}
-              onOpen={() => setOpenId(CALZADO_A1WIN.id)}
-              onClose={() => setOpenId((cur) => (cur === CALZADO_A1WIN.id ? null : cur))}
-            />
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 lg:gap-5">
-            {displayedProducts.map((product) => (
-              <ProductCard
+          {/* Pista horizontal: 4 chaquetas exactas visibles en PC, ~1.4 en teléfono con arrastre suave */}
+          <div
+            ref={trackRef}
+            onScroll={() => {
+              syncTrackState();
+              if (openId) setOpenId(null);
+            }}
+            className="r4-no-scrollbar -mx-3.5 flex snap-x snap-proximity gap-3 overflow-x-auto px-3.5 pb-2 sm:mx-0 sm:snap-none sm:gap-4 sm:px-0 lg:gap-5"
+          >
+            {featuredJackets.map((product) => (
+              <div
                 key={product.id}
-                product={product}
-                seen={seen}
-                open={openId === product.id}
-                onOpen={() => setOpenId(product.id)}
-                onClose={() => setOpenId((cur) => (cur === product.id ? null : cur))}
-              />
+                className="w-[70%] shrink-0 snap-start sm:w-[calc((100%-2rem)/3)] lg:w-[calc((100%-3.75rem)/4)]"
+              >
+                <ProductCard
+                  product={product}
+                  seen={seen}
+                  open={openId === product.id}
+                  onOpen={() => setOpenId(product.id)}
+                  onClose={() => setOpenId((cur) => (cur === product.id ? null : cur))}
+                />
+              </div>
             ))}
           </div>
-        )}
+
+          {/* Barra de progreso discreta del carrusel horizontal */}
+          <div className="mt-2.5 flex items-center justify-between gap-3">
+            <div className="h-1 flex-1 overflow-hidden rounded-full bg-black/10">
+              <div
+                className="h-full rounded-full bg-neutral-950 transition-all duration-200"
+                style={{ width: `${Math.max(22, Math.round(22 + scrollProgress * 78))}%` }}
+              />
+            </div>
+            <span className="shrink-0 text-[10.5px] font-medium text-neutral-500">
+              Desliza horizontalmente · 10 de {CATALOGO_MODELOS.length}
+            </span>
+          </div>
+        </div>
+
+        {/* =====================================================================
+            FILA 2 · CALZADOS (A1WIN Pro $55 BCV + Tarjeta de Catálogo Completo y Mayor)
+           ===================================================================== */}
+        <div className="mt-8 border-t border-black/10 pt-7 sm:mt-11 sm:pt-9">
+          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 sm:mb-4">
+            <div className="flex flex-wrap items-baseline gap-2.5">
+              <h3 className="text-lg font-bold tracking-tight text-neutral-950 sm:text-2xl">Calzados</h3>
+              <span className="text-xs font-medium text-neutral-500">
+                Línea A1WIN Pro · Oferta $55 BCV
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                openFullCatalog("calzados");
+              }}
+              className="group inline-flex items-center gap-1 text-xs font-bold text-neutral-900 underline decoration-neutral-400 underline-offset-4 transition hover:text-black hover:decoration-neutral-950 sm:text-[13px]"
+            >
+              <span>Ver en catálogo</span>
+              <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5">
+            <div className="mx-auto w-[78%] sm:mx-0 sm:w-full">
+              <A1WinSneakerCard
+                seen={seen}
+                open={openId === CALZADO_A1WIN.id}
+                onOpen={() => setOpenId(CALZADO_A1WIN.id)}
+                onClose={() => setOpenId((cur) => (cur === CALZADO_A1WIN.id ? null : cur))}
+              />
+            </div>
+
+            {/* Panel editorial complementario estilo On.com: acceso directo a las 40 chaquetas, líneas y cotización al mayor */}
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="flex flex-col justify-between rounded-[22px] border border-black/10 bg-white p-5 shadow-[0_8px_28px_rgba(0,0,0,0.05)] sm:rounded-[24px] sm:p-7 lg:col-span-3"
+            >
+              <div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-950 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-[#c5ff33]">
+                  Catálogo Oficial Completo
+                </span>
+                <h4 className="mt-3 text-xl font-bold leading-tight tracking-tight text-neutral-950 sm:text-2xl lg:text-[28px]">
+                  Explora los {CATALOGO_MODELOS.length} cortavientos, cuello mao, presentación y franelas.
+                </h4>
+                <p className="mt-2 max-w-2xl text-xs leading-relaxed text-neutral-600 sm:text-sm">
+                  Organizados por gama cromática para que elijas rápido: oscuros, azules, verdes, claros y colores fuertes.
+                  Tallas de adultos y niños, con capacidad desde 1 hasta 5.000 unidades por modelo.
+                </p>
+
+                {/* Accesos directos a cada línea del catálogo completo */}
+                <div className="mt-4 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openFullCatalog("chaquetas", "cortaviento")}
+                    className="rounded-full border border-black/15 bg-neutral-50 px-3.5 py-1.5 text-xs font-semibold text-neutral-900 transition hover:border-neutral-950 hover:bg-neutral-950 hover:text-[#c5ff33]"
+                  >
+                    Cortaviento ({CATALOGO_MODELOS.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openFullCatalog("chaquetas", "cuello-mao")}
+                    className="rounded-full border border-black/15 bg-neutral-50 px-3.5 py-1.5 text-xs font-semibold text-neutral-900 transition hover:border-neutral-950 hover:bg-neutral-950 hover:text-[#c5ff33]"
+                  >
+                    Cuello Mao
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openFullCatalog("chaquetas", "cuello-presentacion")}
+                    className="rounded-full border border-black/15 bg-neutral-50 px-3.5 py-1.5 text-xs font-semibold text-neutral-900 transition hover:border-neutral-950 hover:bg-neutral-950 hover:text-[#c5ff33]"
+                  >
+                    Cuello Presentación
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => openFullCatalog("franelas", "manga-corta")}
+                    className="rounded-full border border-black/15 bg-neutral-50 px-3.5 py-1.5 text-xs font-semibold text-neutral-900 transition hover:border-neutral-950 hover:bg-neutral-950 hover:text-[#c5ff33]"
+                  >
+                    Franelas
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-5 flex flex-wrap items-center gap-2.5 border-t border-black/8 pt-4 sm:mt-6 sm:pt-5">
+                <StarButton
+                  onClick={() => openFullCatalog("chaquetas", "cortaviento")}
+                  lightColor="#c5ff33"
+                  glowAura
+                  duration={2.2}
+                  className="h-10 px-5 text-xs font-bold sm:h-11 sm:px-6 sm:text-[13.5px]"
+                >
+                  <span>Abrir catálogo completo ({CATALOGO_MODELOS.length} modelos)</span>
+                  <ArrowRight className="size-3.5 text-[#c5ff33]" />
+                </StarButton>
+
+                <a
+                  href={waBigOrderLink("Te escribo desde rangot4.com para cotizar un pedido al mayor.")}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex h-10 items-center gap-2 rounded-full border border-neutral-950/15 bg-neutral-50 px-4 text-xs font-bold text-neutral-950 transition hover:border-[#8cc400] hover:bg-[#c5ff33] hover:text-black sm:h-11 sm:px-5"
+                >
+                  <MessageCircle className="size-3.5 text-neutral-900" />
+                  <span>Pedidos grandes · WhatsApp</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
+
+      {/* =====================================================================
+          VISTA DEDICADA DE CATÁLOGO COMPLETO (PORTAL PANTALLA COMPLETA)
+         ===================================================================== */}
+      {createPortal(
+        <AnimatePresence>
+          {catalogOpen && (
+            <motion.div
+              key="full-catalog-view"
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 18 }}
+              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Catálogo Completo RangoT4"
+              className="fixed inset-0 z-[75] flex flex-col bg-[#ececec] text-neutral-900"
+            >
+              {/* Barra superior fija del Catálogo Completo */}
+              <div className="sticky top-0 z-20 border-b border-black/10 bg-[#ececec]/92 px-3.5 py-3 backdrop-blur-xl sm:px-8 sm:py-3.5">
+                <div className="mx-auto flex max-w-[1480px] items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={closeFullCatalog}
+                    className="inline-flex h-10 items-center gap-1.5 rounded-full border border-black/15 bg-white px-4 text-xs font-bold text-neutral-950 shadow-xs transition hover:border-neutral-950 hover:bg-neutral-950 hover:text-[#c5ff33]"
+                  >
+                    <ArrowLeft className="size-3.5" />
+                    <span>Volver al inicio</span>
+                  </button>
+
+                  <div className="flex items-center gap-2.5 text-center">
+                    <svg
+                      viewBox={`0 0 ${RANGOT4_LOGO_VIEWBOX[0]} ${RANGOT4_LOGO_VIEWBOX[1]}`}
+                      className="hidden h-6 w-auto fill-neutral-950 sm:block"
+                      aria-hidden
+                    >
+                      <path d={RANGOT4_LOGO_PATH} />
+                    </svg>
+                    <span className="text-sm font-bold tracking-tight text-neutral-950 sm:text-base">
+                      Catálogo Completo
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setCartOpen(true)}
+                    className="inline-flex h-10 items-center gap-2 rounded-full border border-black/15 bg-white px-3.5 text-xs font-semibold text-neutral-950 shadow-xs transition hover:border-black/35"
+                  >
+                    <ShoppingCart className="size-3.5" />
+                    <span className="hidden sm:inline">Carrito</span>
+                    <span className="grid h-5 min-w-[20px] place-items-center rounded-full bg-neutral-950 px-1.5 text-[10.5px] font-bold text-[#c5ff33] tabular-nums">
+                      {totalQty}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Contenido desplazable del Catálogo Completo */}
+              <div
+                ref={modalBodyRef}
+                onClick={() => {
+                  if (modalOpenId) setModalOpenId(null);
+                }}
+                onScroll={() => {
+                  if (modalOpenId) setModalOpenId(null);
+                }}
+                className="flex-1 overflow-y-auto px-3.5 pb-24 pt-6 sm:px-8 sm:pt-8"
+              >
+                <div className="mx-auto max-w-[1480px]">
+                  {/* Selector principal StarButton verde fluorescente: Chaquetas · Calzados · Franelas + WhatsApp */}
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="mb-4 flex flex-wrap items-center gap-2 sm:gap-3"
+                    role="tablist"
+                    aria-label="Categorías del catálogo completo"
+                  >
+                    {(
+                      [
+                        { id: "chaquetas", label: "Chaquetas" },
+                        { id: "calzados", label: "Calzados" },
+                        { id: "franelas", label: "Franelas" },
+                      ] as const
+                    ).map((tab) => {
+                      const active = mainCat === tab.id;
+                      return (
+                        <StarButton
+                          key={tab.id}
+                          role="tab"
+                          aria-selected={active}
+                          lightColor="#c5ff33"
+                          glowAura={active}
+                          duration={active ? 2.1 : 3.6}
+                          onClick={() => {
+                            setMainCat(tab.id);
+                            setModalOpenId(null);
+                          }}
+                          className={`h-10 px-4 text-xs font-bold sm:h-11 sm:px-6 sm:text-[13.5px] ${
+                            active
+                              ? "border-[#c5ff33] bg-[#0b0c0f] text-[#c5ff33] shadow-[0_8px_24px_rgba(197,255,51,0.22)]"
+                              : "border-black/20 bg-neutral-900/85 text-white/80 opacity-85 hover:opacity-100"
+                          }`}
+                        >
+                          {tab.label}
+                        </StarButton>
+                      );
+                    })}
+
+                    <a
+                      href={waBigOrderLink("Te escribo desde el catálogo completo de rangot4.com para cotizar al mayor.")}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex h-10 items-center gap-2 rounded-full border border-neutral-950/15 bg-white px-4 text-xs font-bold text-neutral-950 shadow-xs transition hover:border-[#8cc400] hover:bg-[#c5ff33] hover:text-black sm:ml-auto sm:h-11 sm:px-5"
+                    >
+                      <MessageCircle className="size-3.5 text-neutral-900" />
+                      <span>Pedidos grandes · WhatsApp</span>
+                    </a>
+                  </div>
+
+                  {/* Sub-filtros por categoría */}
+                  {mainCat === "chaquetas" && (
+                    <div onClick={(e) => e.stopPropagation()} className="mb-6 flex flex-wrap items-center gap-2">
+                      {JACKET_SUBS.map((sub) => {
+                        const active = jacketSub === sub.id;
+                        return (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            onClick={() => {
+                              setJacketSub(sub.id);
+                              setModalOpenId(null);
+                            }}
+                            className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition ${
+                              active
+                                ? "border-neutral-950 bg-neutral-950 text-[#c5ff33] shadow-sm"
+                                : "border-black/12 bg-white text-neutral-700 hover:border-black/35 hover:text-neutral-950"
+                            }`}
+                          >
+                            {sub.label}
+                          </button>
+                        );
+                      })}
+                      {jacketSub === "cortaviento" && (
+                        <span className="ml-auto hidden text-[11px] font-medium text-neutral-500 md:inline">
+                          Ordenado por gama: Oscuros → Azules → Verdes → Claros y Fuertes · Precios a tasa BCV
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {mainCat === "franelas" && (
+                    <div onClick={(e) => e.stopPropagation()} className="mb-6 flex flex-wrap items-center gap-2">
+                      {SHIRT_SUBS.map((sub) => {
+                        const active = shirtSub === sub.id;
+                        return (
+                          <button
+                            key={sub.id}
+                            type="button"
+                            onClick={() => {
+                              setShirtSub(sub.id);
+                              setModalOpenId(null);
+                            }}
+                            className={`rounded-full border px-4 py-1.5 text-xs font-semibold transition ${
+                              active
+                                ? "border-neutral-950 bg-neutral-950 text-[#c5ff33] shadow-sm"
+                                : "border-black/12 bg-white text-neutral-700 hover:border-black/35 hover:text-neutral-950"
+                            }`}
+                          >
+                            {sub.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {mainCat === "calzados" && (
+                    <div className="mb-6">
+                      <span className="inline-flex items-center gap-2 rounded-full border border-black/10 bg-white px-4 py-1.5 text-xs font-semibold text-neutral-800">
+                        Línea A1WIN · 3 combinaciones oficiales en la misma cápsula · Oferta $55 BCV (antes $69,99)
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Grid completo: 4 columnas en PC, 2 columnas en teléfono */}
+                  {mainCat === "calzados" ? (
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5">
+                      <A1WinSneakerCard
+                        seen
+                        open={modalOpenId === CALZADO_A1WIN.id}
+                        onOpen={() => setModalOpenId(CALZADO_A1WIN.id)}
+                        onClose={() => setModalOpenId((cur) => (cur === CALZADO_A1WIN.id ? null : cur))}
+                      />
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 lg:gap-5">
+                      {displayedProducts.map((product) => (
+                        <ProductCard
+                          key={product.id}
+                          product={product}
+                          seen
+                          open={modalOpenId === product.id}
+                          onOpen={() => setModalOpenId(product.id)}
+                          onClose={() => setModalOpenId((cur) => (cur === product.id ? null : cur))}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
     </section>
   );
 }

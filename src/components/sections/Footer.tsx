@@ -30,11 +30,11 @@ export function Footer() {
         crop={0.12}
         grain={0.38}
         height="auto"
-        className="min-h-[760px] sm:min-h-[720px]"
+        className="min-h-[500px] sm:min-h-[720px]"
       >
-        <div className="mx-auto flex w-full max-w-[1380px] flex-col px-5 pb-40 pt-24 sm:px-10 sm:pb-64 sm:pt-28 lg:pb-80">
+        <div className="mx-auto flex w-full max-w-[1380px] flex-col px-5 pb-28 pt-12 sm:px-10 sm:pb-64 sm:pt-28 lg:pb-80">
           {/* Bloque superior: Título escrito + Botones Comprar / Volver arriba */}
-          <div className="flex flex-col items-center justify-between gap-6 pb-10 text-center md:flex-row md:text-left">
+          <div className="flex flex-col items-center justify-between gap-4 pb-7 text-center sm:gap-6 sm:pb-10 md:flex-row md:text-left">
             <Typed
               as="h2"
               start={seen}
@@ -42,24 +42,24 @@ export function Footer() {
               segments={mdSegs("**Tu próximo proyecto** empieza **aquí.**")}
               boldClass="font-bold text-white"
               lightClass="font-normal text-white/75"
-              className="text-[clamp(1.85rem,3.6vw,3.15rem)] leading-[1.06] tracking-[-0.03em]"
+              className="text-[clamp(1.7rem,3.6vw,3.15rem)] leading-[1.06] tracking-[-0.03em]"
             />
 
-            <div className="flex flex-wrap items-center justify-center gap-3">
-              <div className="grid size-12 place-items-center rounded-full border border-white/15 bg-black/70 backdrop-blur">
+            <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+              <div className="grid size-11 place-items-center rounded-full border border-white/15 bg-black/70 backdrop-blur sm:size-12">
                 <ThinkingOrb state="working" size={32} theme="dark" color="#c5ff33" paused={!visible} />
               </div>
               <GlowButton
                 colors={NEON}
                 onClick={() => scrollTo("modelos")}
-                className="text-[15px] font-semibold"
+                className="text-[14.5px] font-semibold sm:text-[15px]"
               >
                 Comprar ahora
               </GlowButton>
               <button
                 type="button"
                 onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-                className="inline-flex h-12 items-center gap-2 rounded-full border border-white/20 bg-black/60 px-5 text-xs font-semibold text-white/85 backdrop-blur transition hover:border-[#c5ff33]/70 hover:text-[#c5ff33]"
+                className="inline-flex h-11 items-center gap-2 rounded-full border border-white/20 bg-black/60 px-4 text-xs font-semibold text-white/85 backdrop-blur transition hover:border-[#c5ff33]/70 hover:text-[#c5ff33] sm:h-12 sm:px-5"
               >
                 <ArrowUp className="size-3.5" />
                 <span>Volver a ver</span>
@@ -68,7 +68,7 @@ export function Footer() {
           </div>
 
           {/* 3 Columnas editoriales + Recordatorio directo WhatsApp para cotizaciones grandes */}
-          <div className="grid grid-cols-1 gap-8 border-t border-white/12 pt-8 text-sm sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-6 border-t border-white/12 pt-6 text-sm sm:grid-cols-3 sm:gap-8 sm:pt-8">
             <div>
               <h3 className="text-[11px] font-semibold uppercase tracking-[0.24em] text-white/40">Explorar</h3>
               <ul className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 text-[13.5px] text-white/75">

@@ -44,12 +44,12 @@ export function About() {
       id="nosotros"
       data-tone="light"
       aria-label="Quiénes somos"
-      className="relative z-10 flex min-h-[100svh] w-full flex-col justify-between overflow-hidden bg-[#ececec] text-neutral-800"
+      className="relative z-10 flex min-h-0 w-full flex-col justify-between overflow-hidden bg-[#ececec] text-neutral-800 sm:min-h-[100svh]"
     >
       {/* Velo suave de transición desde el bloque negro superior para no impactar la vista */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-black/[0.08] via-black/[0.02] to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-black/[0.08] via-black/[0.02] to-transparent sm:h-32"
       />
       <div
         aria-hidden
@@ -57,12 +57,12 @@ export function About() {
         style={{ background: "radial-gradient(ellipse 75% 55% at 50% 44%, rgba(255,255,255,0.55), transparent 72%)" }}
       />
 
-      <div className="relative mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-6 pb-10 pt-28 text-center sm:pt-32">
+      <div className="relative mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-5 pb-6 pt-14 text-center sm:px-6 sm:pb-10 sm:pt-32">
         <motion.h2
           initial={{ opacity: 0.15, filter: "blur(8px)", y: 10 }}
           animate={seen ? { opacity: 1, filter: "blur(0px)", y: 0 } : {}}
           transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-          className="px-2 py-4 text-balance text-[clamp(1.4rem,3.5vw,3.05rem)] leading-[1.15] tracking-[-0.028em] sm:px-4"
+          className="px-1 py-2 text-balance text-[clamp(1.35rem,3.5vw,3.05rem)] leading-[1.15] tracking-[-0.028em] sm:px-4 sm:py-4"
         >
           {DIA_SEGMENTS.map((seg, i) => (
             <DiaTextReveal
@@ -83,7 +83,7 @@ export function About() {
           initial={{ opacity: 0, y: 12 }}
           animate={done ? { opacity: 1, y: 0 } : {}}
           transition={{ duration: 0.4 }}
-          className="mt-9"
+          className="mt-6 sm:mt-9"
           style={{ pointerEvents: done ? "auto" : "none" }}
         >
           <MetalButton
@@ -103,9 +103,9 @@ export function About() {
         initial={{ opacity: 0 }}
         animate={seen ? { opacity: 1 } : {}}
         transition={{ duration: 0.75, delay: 0.15 }}
-        className="relative mx-auto mb-7 w-full max-w-6xl px-4 sm:px-6"
+        className="relative mx-auto mb-5 w-full max-w-6xl px-4 sm:mb-7 sm:px-6"
       >
-        <p className="mb-3 text-center text-[11px] font-medium uppercase tracking-[0.3em] text-neutral-500">
+        <p className="mb-2.5 text-center text-[11px] font-medium uppercase tracking-[0.3em] text-neutral-500 sm:mb-3">
           Visten con nosotros
         </p>
         <ClientsMarquee />

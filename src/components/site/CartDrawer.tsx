@@ -16,6 +16,7 @@ export function CartDrawer() {
 
   const goOrder = () => {
     setCartOpen(false);
+    window.dispatchEvent(new Event("r4:close-catalog"));
     setTimeout(() => {
       document.getElementById("cleo")?.scrollIntoView({ behavior: "smooth" });
     }, 120);

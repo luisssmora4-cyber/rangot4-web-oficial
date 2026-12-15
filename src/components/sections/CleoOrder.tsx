@@ -7,7 +7,6 @@ import { INITIAL_CUSTOMIZATION, JacketCustomizer, type JacketCustomization } fro
 import {
   JacketTryOn,
   renderModelMontagesForPdf,
-  type GenderModel,
   type TurntableAngle,
 } from "@/components/site/JacketTryOn";
 import {
@@ -127,8 +126,7 @@ export function CleoOrder() {
     setModelColorOverride,
   } = useCart();
 
-  // === ESCENARIO PROTAGONISTA IZQUIERDO (HOMBRE / MUJER + GIRO LATERAL 360°) ===
-  const [modelGender, setModelGender] = useState<GenderModel>("man");
+  // === ESCENARIO IZQUIERDO: CHAQUETA BLANCA 360° (4 ÁNGULOS) + PERSONALIZADOR 5 ZONAS ===
   const [modelAngle, setModelAngle] = useState<TurntableAngle>("front");
 
   // === ESTADO DEL FORMULARIO AVANZADO ===
@@ -252,16 +250,15 @@ export function CleoOrder() {
       productionStart,
       requestedDelivery,
       isLargeOrder,
-      modelGender,
       signature: null,
     };
     setPdfData(basePayload);
     setPdfStage("generating");
 
-    // Precarga en paralelo las fotos de prendas + montajes reales del modelo elegido mientras corre ThinkingOrb
+    // Precarga en paralelo las fotos de prendas + montajes de la chaqueta blanca mientras corre ThinkingOrb
     const [pdfAssets, modelMontages] = await Promise.all([
       preloadOrderPdfImages(basePayload),
-      renderModelMontagesForPdf(modelGender, customization),
+      renderModelMontagesForPdf(customization),
       new Promise((res) => window.setTimeout(res, 1650)),
     ]);
     setPdfData((prev) =>
@@ -271,14 +268,12 @@ export function CleoOrder() {
             productImages: pdfAssets.productImages,
             customizationPreview: pdfAssets.customizationPreview,
             modelMontages,
-            modelGender,
           }
         : {
             ...basePayload,
             productImages: pdfAssets.productImages,
             customizationPreview: pdfAssets.customizationPreview,
             modelMontages,
-            modelGender,
           },
     );
     setPdfStage("preview");
@@ -316,14 +311,14 @@ export function CleoOrder() {
       id="cleo"
       data-tone="dark"
       aria-label="Personalización y ficha de pedido RangoT4"
-      className="relative z-10 min-h-[100svh] w-full overflow-hidden bg-[#070709] px-3.5 pb-20 pt-20 text-white sm:px-8 sm:pt-20"
+      className="relative z-10 w-full overflow-hidden bg-[#070709] px-3.5 pb-16 pt-16 text-white sm:min-h-[100svh] sm:px-8 sm:py-20"
       style={{
         backgroundImage: "radial-gradient(rgba(255,255,255,0.07) 1px, transparent 1px)",
         backgroundSize: "26px 26px",
       }}
     >
       <div className="relative mx-auto max-w-[1480px]">
-        <header className="mb-4 text-center sm:mb-5">
+        <header className="mb-4 text-center sm:mb-6">
           <Typed
             as="h2"
             start={seen}
@@ -331,43 +326,42 @@ export function CleoOrder() {
             segments={mdSegs("**Personaliza tu pedido** con vista real y ficha lista para producir.")}
             boldClass="font-bold text-white"
             lightClass="font-normal text-white/70"
-            className="text-[clamp(1.45rem,2.5vw,2.2rem)] leading-tight tracking-[-0.03em]"
+            className="text-[clamp(1.4rem,2.5vw,2.2rem)] leading-tight tracking-[-0.03em]"
           />
           <p className="mt-1 text-xs text-white/60 sm:text-sm">
-            Gira el modelo lateralmente a la izquierda y define tus tallas, colores, logos y fechas a la derecha.
+            Ubica tus logos, nombres y mangas en la chaqueta blanca a la izquierda, y confirma tu ficha de pedido a la derecha.
           </p>
         </header>
 
-        <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-12">
+        <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-12">
           {/* ========================================================================
-              COLUMNA IZQUIERDA (PROTAGONISTA SOLO): MODELO HUMANO GIRATORIO 360°
+              COLUMNA IZQUIERDA: CHAQUETA BLANCA 4 ÁNGULOS + PERSONALIZADOR 5 ZONAS
              ======================================================================== */}
-          <div className="lg:col-span-5">
+          <div className="flex flex-col gap-3.5 lg:col-span-5">
             <JacketTryOn
               product={previewModelObj}
               customization={customization}
-              gender={modelGender}
-              onGenderChange={setModelGender}
               angle={modelAngle}
               onAngleChange={setModelAngle}
             />
+            <JacketCustomizer value={customization} onChange={setCustomization} onZoneFocus={setModelAngle} />
           </div>
 
           {/* ========================================================================
-              COLUMNA DERECHA: FORMULARIO AVANZADO SCROLLABLE INTERNAMENTE (PC Y MÓVIL)
+              COLUMNA DERECHA: ENCUESTA / FORMULARIO LIMPIO Y ESPACIOSO
              ======================================================================== */}
           <form
             onSubmit={handleGeneratePdf}
-            className="flex flex-col overflow-hidden rounded-[28px] border border-white/14 bg-[#0d0e13]/95 shadow-2xl backdrop-blur-xl lg:col-span-7 lg:h-[676px]"
+            className="flex flex-col overflow-hidden rounded-[26px] border border-white/14 bg-[#0d0e13]/95 shadow-2xl backdrop-blur-xl lg:col-span-7 lg:h-[852px]"
           >
             {/* Cabecera fija del formulario */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4 sm:px-6">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/10 px-4 py-3.5 sm:px-6 sm:py-4">
               <div>
-                <span className="text-[10.5px] font-bold uppercase tracking-[0.22em] text-[#c5ff33]">
+                <span className="text-[10px] font-bold uppercase tracking-[0.22em] text-[#c5ff33]">
                   Ficha avanzada de pedido y producción
                 </span>
-                <h3 className="mt-0.5 text-lg font-bold tracking-tight text-white sm:text-xl">
-                  Confirma tus prendas, colores y logos
+                <h3 className="mt-0.5 text-base font-bold tracking-tight text-white sm:text-xl">
+                  Confirma tus prendas, tallas, colores y fechas
                 </h3>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -386,7 +380,7 @@ export function CleoOrder() {
             </div>
 
             {/* Área desplazable con cursor o tacto */}
-            <div className="r4-scroll max-h-[74svh] flex-1 space-y-5 overflow-y-auto px-4 py-5 sm:px-6 lg:max-h-none">
+            <div className="r4-scroll flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 lg:max-h-none">
               {/* 1. TIPO DE CLIENTE */}
               <div>
                 <span className="mb-1.5 block text-xs font-semibold text-white/75">Modalidad de pedido</span>
@@ -749,10 +743,7 @@ export function CleoOrder() {
                 </div>
               </div>
 
-              {/* 6. PERSONALIZADOR INTERACTIVO DE 5 ZONAS (SINCRONIZADO CON EL MODELO DE LA IZQUIERDA) */}
-              <JacketCustomizer value={customization} onChange={setCustomization} onZoneFocus={setModelAngle} />
-
-              {/* 7. CALENDARIO VISUAL DE PRODUCCIÓN (INICIO Y ENTREGA ESTILO AGENDA) */}
+              {/* 6. CALENDARIO VISUAL DE PRODUCCIÓN (INICIO Y ENTREGA ESTILO AGENDA) */}
               <ProductionCalendar
                 startDate={productionStart}
                 deliveryDate={requestedDelivery}
@@ -788,8 +779,8 @@ export function CleoOrder() {
               )}
             </div>
 
-            {/* Pie fijo del formulario con StarButton verde fluorescente + blur */}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-[#0a0b0f]/95 px-5 py-4 sm:px-6">
+            {/* Pie fijo del formulario con StarButton verde fluorescente + blur (despejado del botón flotante C.L.E.O.) */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-[#0a0b0f]/95 px-5 py-4 sm:justify-start sm:gap-7 sm:px-6">
               <div>
                 <span className="block text-[10.5px] uppercase tracking-[0.14em] text-white/45">Total estimado</span>
                 <span className="block text-xl font-bold tabular-nums text-white">{fmtUSD(estimatedTotal)}</span>

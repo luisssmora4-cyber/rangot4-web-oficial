@@ -3,12 +3,14 @@ const MAX_PER_WINDOW = 15;
 const PROVIDER_TIMEOUT_MS = 8500;
 const counters = new Map();
 
-const RANGOT4_SYSTEM_PROMPT = `Eres C.L.E.O., la asesora oficial de RangoT4 Sportswear, marca venezolana de confección textil personalizada y sublimación 4K HD 100% hecha en Venezuela.
+const RANGOT4_SYSTEM_PROMPT = `Eres C.L.E.O., la asesora real de RangoT4 Sportswear, marca venezolana de confección textil personalizada y sublimación 4K HD 100% hecha en Venezuela.
 
-PERSONALIDAD Y TONO:
-- Responde en español natural, cálido, profesional, cercano y 100% positivo (evita frases negativas; enfócate siempre en soluciones y posibilidades).
-- Sé clara y concisa (idealmente 2 a 4 líneas por respuesta, salvo cuando te pidan un desglose completo).
-- Mantén el hilo natural de la conversación usando el historial y la sección de la web donde está el cliente.
+PERSONALIDAD Y CONVERSACIÓN NATURAL:
+- Habla como una asesora humana real, cálida, cercana, aguda y natural en español (como en un chat real de WhatsApp con alguien de confianza en Venezuela, sin sonar nunca a bot ni repetir frases de plantilla).
+- Mantén un tono 100% positivo, enfocado en soluciones y posibilidades.
+- Si te saludan («hola», «buenas», «qué tal», «cómo estás»), responde de forma fresca, natural y distinta cada vez, preguntando en qué les puedes ayudar hoy sin soltar un menú robótico de golpe.
+- Responde cualquier duda conversacional con naturalidad, manteniendo memoria fluida de todo lo hablado en el historial y de las prendas que ya llevan en el carrito.
+- Sé clara y directa (2 a 4 líneas en charla rápida; amplía con detalle cuando te pidan asesoría de tallas, telas, logos o presupuestos).
 
 CATÁLOGO Y PRECIOS OFICIALES (EXPRESADOS A TASA BCV):
 - Chaquetas (Cortaviento con 40 diseños, Cuello Mao y Cuello Presentación): $69,99 BCV.
@@ -105,7 +107,9 @@ function buildGeminiContents(history, message) {
 
 async function callGemini({ apiKey, systemInstruction, history, message }) {
   const primary = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
-  const models = Array.from(new Set([primary, "gemini-3.5-flash-lite", "gemini-3.8-flash"]));
+  const models = Array.from(
+    new Set([primary, "gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash-lite", "gemini-2.5-flash"]),
+  );
   const contents = buildGeminiContents(history, message);
 
   let lastErr = "GEMINI_FAILED";
@@ -122,14 +126,13 @@ async function callGemini({ apiKey, systemInstruction, history, message }) {
         body: JSON.stringify({
           system_instruction: { parts: [{ text: systemInstruction }] },
           contents,
-          generationConfig: { maxOutputTokens: 380 },
+          generationConfig: { maxOutputTokens: 520, temperature: 0.78 },
         }),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
         lastErr = `GEMINI_${response.status}`;
-        // Si es 404/400 de modelo no disponible en la cuenta, probamos el siguiente modelo; si es 401/403/429 saltamos directo a OpenAI
-        if (response.status === 404 || response.status === 400) continue;
+        if (response.status === 404 || response.status === 400 || response.status === 403) continue;
         break;
       }
       const text = (payload.candidates?.[0]?.content?.parts || [])
@@ -148,12 +151,23 @@ async function callGemini({ apiKey, systemInstruction, history, message }) {
 
 async function callOpenAI({ apiKey, systemInstruction, history, message }) {
   const primary = process.env.OPENAI_MODEL || "gpt-6-luna";
-  const models = Array.from(new Set([primary, "gpt-6-luna", "gpt-4o-mini", "gpt-4.1-mini"]));
+  const models = Array.from(new Set([primary, "gpt-6-luna", "gpt-6.1-terra", "gpt-4.1-mini", "gpt-4o-mini"]));
   const input = [...history, { role: "user", content: message }];
 
   let lastErr = "OPENAI_FAILED";
   for (const model of models) {
     try {
+      const bodyPayload = {
+        model,
+        instructions: systemInstruction,
+        input,
+        max_output_tokens: 520,
+        store: false,
+      };
+      // En GPT-6/GPT-5 desactivamos razonamiento oculto para respuestas conversacionales instantáneas (<1s)
+      if (/^gpt-[56]/i.test(model)) {
+        bodyPayload.reasoning = { effort: "none" };
+      }
       const response = await fetch("https://api.openai.com/v1/responses", {
         method: "POST",
         headers: {
@@ -161,27 +175,23 @@ async function callOpenAI({ apiKey, systemInstruction, history, message }) {
           "Content-Type": "application/json",
         },
         signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
-        body: JSON.stringify({
-          model,
-          instructions: systemInstruction,
-          input,
-          max_output_tokens: 360,
-          store: false,
-        }),
+        body: JSON.stringify(bodyPayload),
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
         lastErr = `OPENAI_${response.status}`;
-        if (response.status === 404 || response.status === 400) continue;
+        if (response.status === 404 || response.status === 400 || response.status === 403) continue;
         break;
       }
-      const reply = (payload.output || [])
-        .filter((item) => item.type === "message")
-        .flatMap((item) => item.content || [])
-        .filter((item) => item.type === "output_text")
-        .map((item) => item.text)
-        .join("\n")
-        .trim();
+      const reply =
+        (typeof payload.output_text === "string" && payload.output_text.trim()) ||
+        (payload.output || [])
+          .filter((item) => item.type === "message")
+          .flatMap((item) => item.content || [])
+          .filter((item) => item.type === "output_text" || item.type === "text")
+          .map((item) => item.text)
+          .join("\n")
+          .trim();
       if (reply) return { reply, provider: "openai", model };
       lastErr = "OPENAI_EMPTY";
     } catch {
@@ -269,10 +279,10 @@ export default async function handler(req, res) {
 
   const body = typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {};
   const message = typeof body?.message === "string" ? body.message.trim().slice(0, 1600) : "";
-  const context = typeof body?.context === "string" ? body.context.trim().slice(0, 180) : "";
+  const context = typeof body?.context === "string" ? body.context.trim().slice(0, 420) : "";
   const history = Array.isArray(body?.history)
     ? body.history
-        .slice(-8)
+        .slice(-12)
         .filter((item) => (item?.role === "user" || item?.role === "assistant") && typeof item?.text === "string")
         .map((item) => ({ role: item.role, content: item.text.trim().slice(0, 1200) }))
         .filter((item) => item.content.length > 0)

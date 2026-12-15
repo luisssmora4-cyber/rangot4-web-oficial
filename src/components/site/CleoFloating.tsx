@@ -5,6 +5,7 @@ import { cleoReply } from "@/components/sections/CleoOrder";
 import { CleoDotOrb } from "@/components/site/CleoDotOrb";
 import { useCart } from "@/context/CartContext";
 import { waBigOrderLink } from "@/data/site";
+import { getApiUrl } from "@/lib/apiBase";
 
 type ChatMessage = { role: "assistant" | "user"; text: string };
 
@@ -90,9 +91,9 @@ function detectActiveSection(): SectionHint {
  *  - Botón flotante combinando uilayout.contact/button-5 (deslizado verde al hover/tap con texto CLEO)
  *    + abishek1512/button-1 (borde giratorio verde fluorescente y negro).
  *  - Globo contextual automático según la página que visita el usuario.
- *  - Conversación fluida natural lista para API (/api/cleo) y respaldo conversacional en tiempo real. */
+ *  - Conversación natural en vivo con Gemini + OpenAI entrelazados vía /api/cleo. */
 export function CleoFloating() {
-  const { totalQty, totalAmount, setRecommendedSize } = useCart();
+  const { groupedItems, totalQty, totalAmount, setRecommendedSize } = useCart();
   const [open, setOpen] = useState(false);
   const [context, setContext] = useState<SectionHint>(SECTION_HINTS.home);
   const [bubbleDismissed, setBubbleDismissed] = useState(false);
@@ -143,6 +144,7 @@ export function CleoFloating() {
   const sendMessage = async (rawText?: string) => {
     const message = (rawText ?? input).trim();
     if (!message || busy) return;
+    const prevHistory = messages.slice(-12);
     const nextHistory = [...messages, { role: "user" as const, text: message }];
     setMessages(nextHistory);
     if (!rawText) setInput("");
@@ -154,30 +156,41 @@ export function CleoFloating() {
       document.getElementById("modelos")?.scrollIntoView({ behavior: "smooth" });
     }
 
+    const cartSummary =
+      totalQty > 0
+        ? ` | Carrito (${totalQty} uds, $${totalAmount.toFixed(2)} BCV): ${groupedItems
+            .slice(0, 4)
+            .map((g) => `${g.name} [${g.entries.map((e) => `${e.size}×${e.qty}`).join(",")}]`)
+            .join("; ")}`
+        : "";
+
     try {
-      const host = typeof window !== "undefined" ? window.location.hostname : "";
-      const hasServerlessApi =
-        host === "rangot4.com" || host === "www.rangot4.com" || host.endsWith(".vercel.app");
-      if (!hasServerlessApi) throw new Error("CLEO_STATIC_PREVIEW");
-      const response = await fetch("/api/cleo", {
+      const response = await fetch(getApiUrl("/api/cleo"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message,
-          context: `${context.title}${totalQty > 0 ? ` (carrito: ${totalQty} uds, $${totalAmount.toFixed(2)} BCV)` : ""}`,
-          history: messages.slice(-8),
+          context: `Sección: ${context.title}${cartSummary}`,
+          history: prevHistory,
         }),
       });
-      if (!response.ok) throw new Error("CLEO_API_FALLBACK");
+      if (!response.ok) throw new Error(`CLEO_HTTP_${response.status}`);
       const payload = (await response.json()) as { reply?: string; suggestedSize?: string };
       if (!payload.reply?.trim()) throw new Error("CLEO_EMPTY");
       if (payload.suggestedSize) setRecommendedSize(payload.suggestedSize);
       setMessages((prev) => [...prev, { role: "assistant", text: payload.reply!.trim() }]);
     } catch {
-      // Motor conversacional natural local (positivo y consciente del contexto y carrito)
-      await new Promise((r) => window.setTimeout(r, 650));
+      // Respaldo amigable únicamente si el servidor IA está reiniciando o sin conexión
+      await new Promise((r) => window.setTimeout(r, 450));
       let reply = "";
-      if (/precio|cuesta|vale|bcv|oferta|zapato|a1win|franela/.test(lower)) {
+      if (/^(hola|buenas|ey|hey|buen d[ií]a|buenas tardes|buenas noches|saludos|qu[eé] tal|como estas|c[oó]mo est[aá]s)[\s!?.]*$/i.test(lower)) {
+        const greetings = [
+          "¡Hola! Qué gusto saludarte por acá. Cuéntame, ¿estás buscando alguna chaqueta, calzado o quieres armar un pedido personalizado?",
+          "¡Hola de nuevo! Aquí sigo contigo en línea. Dime qué modelo te llamó la atención o en qué te puedo asesorar.",
+          "¡Buenas! Todo listo por acá en RangoT4. ¿Quieres que veamos tallas, precios BCV o personalización con tus logos?",
+        ];
+        reply = greetings[nextHistory.length % greetings.length];
+      } else if (/precio|cuesta|vale|bcv|oferta|zapato|a1win|franela/.test(lower)) {
         reply =
           "¡Con gusto! Todos nuestros precios están expresados a tasa BCV:\n• Chaquetas (Cortaviento, Cuello Mao y Presentación): $69,99 BCV\n• Calzados A1WIN Pro (3 combinaciones): oferta especial $55 BCV (antes $69,99)\n• Franelas deportivas: $24,99 BCV\n• Texturas VIP exclusivas: $12,99 BCV\n\nSi planeas un pedido grande o institucional, puedo conectarte directo con Juan para darte una cotización especial.";
       } else if (/propio|desde cero|nuevo diseño|crear/.test(lower)) {
@@ -333,34 +346,36 @@ export function CleoFloating() {
 
       {/* Fila inferior: globo contextual discreto + botón flotante CLEO (button-1 borde giratorio + button-5 slide verde) */}
       <div className="flex items-center gap-2.5">
-        <AnimatePresence mode="wait">
-          {!open && bubbleVisible && !bubbleDismissed && (
-            <motion.div
-              key={context.id}
-              initial={{ opacity: 0, x: 12, scale: 0.94 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, x: 8, scale: 0.94 }}
-              transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-              className="flex max-w-[235px] items-center gap-2 rounded-2xl rounded-br-sm border border-[#c5ff33]/40 bg-[#080909]/92 px-3.5 py-2 text-left text-[11.5px] leading-snug text-white shadow-[0_12px_36px_rgba(0,0,0,0.55)] backdrop-blur-xl sm:max-w-[275px] sm:text-xs"
-            >
-              <button
-                type="button"
-                onClick={() => setOpen(true)}
-                className="flex-1 text-left transition hover:text-[#c5ff33]"
+        {!open && (
+          <AnimatePresence>
+            {bubbleVisible && !bubbleDismissed && (
+              <motion.div
+                key={context.id}
+                initial={{ opacity: 0, x: 12, scale: 0.94 }}
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                exit={{ opacity: 0, x: 8, scale: 0.94 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                className="flex max-w-[235px] items-center gap-2 rounded-2xl rounded-br-sm border border-[#c5ff33]/40 bg-[#080909]/92 px-3.5 py-2 text-left text-[11.5px] leading-snug text-white shadow-[0_12px_36px_rgba(0,0,0,0.55)] backdrop-blur-xl sm:max-w-[275px] sm:text-xs"
               >
-                {context.bubble}
-              </button>
-              <button
-                type="button"
-                onClick={() => setBubbleDismissed(true)}
-                aria-label="Ocultar sugerencia"
-                className="grid size-5 shrink-0 place-items-center rounded-full text-white/45 transition hover:bg-white/10 hover:text-white"
-              >
-                <X className="size-3" />
-              </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
+                <button
+                  type="button"
+                  onClick={() => setOpen(true)}
+                  className="flex-1 text-left transition hover:text-[#c5ff33]"
+                >
+                  {context.bubble}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBubbleDismissed(true)}
+                  aria-label="Ocultar sugerencia"
+                  className="grid size-5 shrink-0 place-items-center rounded-full text-white/45 transition hover:bg-white/10 hover:text-white"
+                >
+                  <X className="size-3" />
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        )}
 
         {/* Borde rotatorio neon (abishek1512/button-1) + transición deslizante verde "CLEO" (uilayout.contact/button-5) */}
         <div className="r4-cleo-ring rounded-full p-[2px] shadow-[0_10px_34px_rgba(197,255,51,0.28)]">

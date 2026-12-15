@@ -1,10 +1,16 @@
-/** Cliente ligero para conectar Club RangoT4, Calendario de Producción y Pedidos Firmados con /api/sheets en Vercel.
- *  En vistas previas estáticas (GitHub Pages / local preview) no hace llamadas innecesarias y mantiene 0 errores en consola. */
+/** Cliente ligero para conectar Club RangoT4, Calendario de Producción y Pedidos Firmados con /api/sheets en Vercel. */
+
+import { getApiUrl } from "@/lib/apiBase";
 
 export function canUseVercelApi(): boolean {
   if (typeof window === "undefined") return false;
   const host = window.location.hostname;
-  return host === "rangot4.com" || host === "www.rangot4.com" || host.endsWith(".vercel.app");
+  return (
+    host === "rangot4.com" ||
+    host === "www.rangot4.com" ||
+    host.endsWith(".vercel.app") ||
+    host === "luisssmora4-cyber.github.io"
+  );
 }
 
 export interface CalendarSchedulePayload {
@@ -17,7 +23,7 @@ export interface CalendarSchedulePayload {
 export async function fetchCalendarSchedule(): Promise<CalendarSchedulePayload | null> {
   if (!canUseVercelApi()) return null;
   try {
-    const res = await fetch("/api/sheets?action=calendar", { headers: { Accept: "application/json" } });
+    const res = await fetch(getApiUrl("/api/sheets?action=calendar"), { headers: { Accept: "application/json" } });
     if (!res.ok) return null;
     const data = (await res.json()) as Partial<CalendarSchedulePayload> & { ok?: boolean };
     if (!data.ok) return null;
@@ -39,7 +45,7 @@ export async function saveClubLeadToSheets(payload: {
 }): Promise<boolean> {
   if (!canUseVercelApi()) return false;
   try {
-    const res = await fetch("/api/sheets", {
+    const res = await fetch(getApiUrl("/api/sheets"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -70,7 +76,7 @@ export async function saveSignedOrderToSheets(payload: {
 }): Promise<boolean> {
   if (!canUseVercelApi()) return false;
   try {
-    const res = await fetch("/api/sheets", {
+    const res = await fetch(getApiUrl("/api/sheets"), {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

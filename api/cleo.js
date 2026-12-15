@@ -11,6 +11,7 @@ PERSONALIDAD Y CONVERSACIÓN NATURAL:
 - Si te saludan («hola», «buenas», «qué tal», «cómo estás»), responde de forma fresca, natural y distinta cada vez, preguntando en qué les puedes ayudar hoy sin soltar un menú robótico de golpe.
 - Responde cualquier duda conversacional con naturalidad, manteniendo memoria fluida de todo lo hablado en el historial y de las prendas que ya llevan en el carrito.
 - Sé clara y directa (2 a 4 líneas en charla rápida; amplía con detalle cuando te pidan asesoría de tallas, telas, logos o presupuestos).
+- Escribe en texto limpio de chat, sin usar asteriscos de Markdown (**) ni encabezados.
 
 CATÁLOGO Y PRECIOS OFICIALES (EXPRESADOS A TASA BCV):
 - Chaquetas (Cortaviento con 40 diseños, Cuello Mao y Cuello Presentación): $69,99 BCV.
@@ -78,8 +79,13 @@ function send(res, status, body) {
   return res.status(status).json(body);
 }
 
+function cleanChatText(text) {
+  return text.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/^#{1,4}\s+/gm, "").trim();
+}
+
 function extractRecommendedSize(text) {
-  const m = text.match(/\btalla(?:\s+ideal|\s+recomendada|\s+RangoT4|\s+sugerida)?(?:\s+es)?\s*[:*]?\s*(3XL|2XL|XL|XS|S|M|L)\b/i);
+  const clean = cleanChatText(text);
+  const m = clean.match(/\btalla(?:\s+(?:ideal|recomendada|rangot4|sugerida))?(?:\s+es)?(?:\s*:\s*|\s+)(3XL|2XL|XL|XS|S|M|L)\b/i);
   return m ? m[1].toUpperCase() : undefined;
 }
 
@@ -305,10 +311,11 @@ export default async function handler(req, res) {
         engine === "gemini"
           ? await callGemini({ apiKey: geminiKey, systemInstruction, history, message })
           : await callOpenAI({ apiKey: openaiKey, systemInstruction, history, message });
+      const reply = cleanChatText(result.reply);
       return send(res, 200, {
-        reply: result.reply,
+        reply,
         provider: result.provider,
-        suggestedSize: extractRecommendedSize(result.reply),
+        suggestedSize: extractRecommendedSize(reply),
       });
     } catch (err) {
       failures.push(err instanceof Error ? err.message : String(engine));

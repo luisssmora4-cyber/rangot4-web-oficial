@@ -26,8 +26,10 @@ interface Props {
 }
 
 /** Escenario principal de la chaqueta blanca limpia en 4 ángulos reales de estudio (Frente · 3/4 Manga Izq. ·
- *  Espalda lisa sin corte · 3/4 Manga Der.) con giro lateral por arrastre horizontal, alternancia a "Ver mi diseño"
- *  y coordenadas calibradas al milímetro sobre las guías oficiales RangoT4. */
+ *  Espalda lisa sin corte · 3/4 Manga Der.) con giro lateral por arrastre horizontal y coordenadas calibradas
+ *  exactamente al píxel sobre las 4 guías oficiales POSICIONES_LOGO_CHAQUETA*.png.
+ *  NOTA: Nunca mezclar clases Tailwind `-translate-x-1/2` (CSS `translate`) con `style.transform` (`translate(-50%,-50%)`),
+ *  para garantizar centrado exacto sin doble desplazamiento en Tailwind v4. */
 export function JacketTryOn({ product, customization, angle, onAngleChange }: Props) {
   const [showDesign, setShowDesign] = useState(false);
   const [dragDelta, setDragDelta] = useState(0);
@@ -36,19 +38,19 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
   const angleIdx = ANGLES.findIndex((a) => a.id === angle);
   const rank = getMilitaryRank(customization.rightChest.rankId);
 
-  // Escalas proporcionales exactas (%) sobre contenedor 1:1 (coinciden al píxel con las 4 guías oficiales)
-  const leftChestW = customization.leftChest.sizeCm === 7 ? "7.8%" : customization.leftChest.sizeCm === 8 ? "9.2%" : "10.6%";
+  // Escalas proporcionales exactas (%) medidas sobre las 4 guías oficiales (1:1)
+  const leftChestW = customization.leftChest.sizeCm === 7 ? "9.0%" : customization.leftChest.sizeCm === 8 ? "10.6%" : "12.2%";
   const rightChestLogoW =
-    customization.rightChest.logoSizeCm === 7 ? "40%" : customization.rightChest.logoSizeCm === 8 ? "48%" : "56%";
+    customization.rightChest.logoSizeCm === 7 ? "42%" : customization.rightChest.logoSizeCm === 8 ? "50%" : "58%";
   const backMainW = customization.back.sizeCm === 21 ? "23%" : customization.back.sizeCm === 25 ? "28%" : "33%";
   const backLowerW =
     customization.back.lowerSizeCm === 7 ? "10%" : customization.back.lowerSizeCm === 8 ? "12%" : "14%";
   const leftSleeveLogoW =
-    customization.leftSleeve.logoSizeCm === 6 ? "5.6%" : customization.leftSleeve.logoSizeCm === 7.5 ? "6.8%" : "8.1%";
+    customization.leftSleeve.logoSizeCm === 6 ? "6.2%" : customization.leftSleeve.logoSizeCm === 7.5 ? "7.4%" : "8.6%";
   const rightSleeveLogoW =
-    customization.rightSleeve.logoSizeCm === 6 ? "5.6%" : customization.rightSleeve.logoSizeCm === 7.5 ? "6.8%" : "8.1%";
+    customization.rightSleeve.logoSizeCm === 6 ? "6.2%" : customization.rightSleeve.logoSizeCm === 7.5 ? "7.4%" : "8.6%";
 
-  const sleeveFontPx = (cm: 5 | 6 | 7) => (cm === 5 ? "9px" : cm === 6 ? "10.5px" : "12px");
+  const sleeveFontPx = (cm: 5 | 6 | 7) => (cm === 5 ? "10px" : cm === 6 ? "12px" : "14px");
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -85,14 +87,17 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
   const currentDeg = ANGLES[angleIdx]?.deg ?? 0;
   const isDesignCard = showDesign && angle === "front" && Boolean(product.frontImage);
 
-  // Coordenadas exactas de pecho derecho / izquierdo según perspectiva (Frente, 3/4 Izq., 3/4 Der.)
+  // Coordenadas exactas de pecho derecho / izquierdo medidas directamente en POSICIONES_LOGO_CHAQUETA*.png
+  // - Frente:    Nombre = (38.4%, 30.8%), Logo pecho izq. = (58.8%, 30.8%)
+  // - 3/4 Izq.:  Nombre = (33.1%, 27.9%), Logo pecho izq. = (54.0%, 28.5%)
+  // - 3/4 Der.:  Nombre = (45.8%, 27.9%), Logo pecho izq. = (65.8%, 28.5%)
   const chestCoords =
     angle === "front"
-      ? { rx: "38.3%", ry: "30.8%", lx: "58.8%", ly: "30.8%", scale: 1 }
+      ? { rx: "38.4%", ry: "30.8%", lx: "58.8%", ly: "30.8%", scale: 1 }
       : angle === "left"
-        ? { rx: "33.1%", ry: "27.9%", lx: "54.0%", ly: "28.5%", scale: 0.94 }
+        ? { rx: "33.1%", ry: "27.9%", lx: "54.0%", ly: "28.5%", scale: 0.96 }
         : angle === "right"
-          ? { rx: "45.8%", ry: "27.9%", lx: "65.8%", ly: "28.5%", scale: 0.94 }
+          ? { rx: "45.8%", ry: "27.9%", lx: "65.8%", ly: "28.5%", scale: 0.96 }
           : null;
 
   return (
@@ -101,7 +106,7 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
         isDesignCard ? "bg-white" : "bg-[#777777]"
       }`}
     >
-      {/* Barra superior flotante: etiqueta limpia + alternancia a "Ver mi diseño" */}
+      {/* Barra superior flotante */}
       <div className="absolute inset-x-3 top-3 z-30 flex flex-wrap items-center justify-between gap-2">
         <span
           className={`inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[10.5px] font-bold tracking-tight backdrop-blur-xl ${
@@ -133,7 +138,7 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
         )}
       </div>
 
-      {/* Escenario cuadrado 1:1 (cero desfase entre PC, tablet y teléfono) */}
+      {/* Escenario cuadrado 1:1 — % CSS idéntico 1:1 a las guías 1024×1024 */}
       <div
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -146,7 +151,6 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
           className="relative aspect-square w-full max-w-[430px] transition-transform duration-150 ease-out"
           style={{ transform: `rotateY(${tiltY}deg)` }}
         >
-          {/* Las 4 vistas reales de la chaqueta blanca limpia (sin logos ni corte en espalda) */}
           {ANGLES.map((a) => (
             <img
               key={a.id}
@@ -159,7 +163,6 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
             />
           ))}
 
-          {/* Vista 4K del diseño seleccionado sobre fondo blanco */}
           {isDesignCard && product.frontImage && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-5">
               <img
@@ -171,15 +174,15 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
             </div>
           )}
 
-          {/* ================= CAPAS INTERACTIVAS CALIBRADAS (5 ZONAS) ================= */}
+          {/* ================= CAPAS CALIBRADAS (SIN DOBLE TRANSLATE) ================= */}
 
-          {/* 1. PECHO IZQUIERDO + PECHO DERECHO (visibles en Frente y en perspectiva 3/4 de Mangas) */}
+          {/* 1. PECHO IZQUIERDO + PECHO DERECHO (Frente y 3/4 Izq./Der.) */}
           {chestCoords && (
             <div className="pointer-events-none absolute inset-0 z-20">
-              {/* Pecho Izquierdo del usuario (lado derecho visual) — Logo principal 7–9 cm */}
+              {/* Pecho Izquierdo del usuario (lado derecho visual) — Escudo / Logo principal */}
               {customization.leftChest.logoUrl && (
                 <div
-                  className="absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center"
+                  className="absolute flex items-center justify-center"
                   style={{
                     left: chestCoords.lx,
                     top: chestCoords.ly,
@@ -191,7 +194,7 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
                   <img
                     src={customization.leftChest.logoUrl}
                     alt="Logo pecho izquierdo"
-                    className="max-h-full max-w-full object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.3)]"
+                    className="max-h-full max-w-full object-contain drop-shadow-[0_1px_2px_rgba(0,0,0,0.28)]"
                   />
                 </div>
               )}
@@ -201,11 +204,11 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
                 customization.rightChest.nameText.trim() ||
                 customization.rightChest.logoUrl) && (
                 <div
-                  className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 text-center"
+                  className="absolute flex flex-col items-center gap-0.5 text-center"
                   style={{
                     left: chestCoords.rx,
                     top: chestCoords.ry,
-                    width: "22%",
+                    width: "16%",
                     transform: `translate(-50%, -50%) scale(${chestCoords.scale})`,
                   }}
                 >
@@ -216,7 +219,7 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
                   )}
                   {customization.rightChest.nameText.trim() && (
                     <span
-                      className={`whitespace-nowrap rounded px-1 py-[1px] text-[7.5px] font-extrabold uppercase tracking-[0.05em] sm:text-[8.5px] ${
+                      className={`whitespace-nowrap rounded px-1 py-[1px] text-[8.5px] font-extrabold uppercase tracking-[0.04em] sm:text-[9.5px] ${
                         isDesignCard ? "bg-black/78 text-white shadow-xs" : "text-neutral-950"
                       }`}
                     >
@@ -237,18 +240,18 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
             </div>
           )}
 
-          {/* 2. MANGAS EN VISTA FRENTE Y 3/4 (Escudo superior + Texto vertical simultáneos) */}
+          {/* 2. MANGA IZQUIERDA (visible en Frente y 3/4 Manga Izq.) */}
           {!isDesignCard && (angle === "front" || angle === "left") && (
             <div className="pointer-events-none absolute inset-0 z-20">
-              {/* Manga Izquierda (lado derecho de la foto) */}
               {customization.leftSleeve.logoUrl && (
                 <div
-                  className="absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center"
+                  className="absolute flex items-center justify-center"
                   style={{
                     left: angle === "left" ? "77.3%" : "77.1%",
                     top: "36.2%",
                     width: leftSleeveLogoW,
                     aspectRatio: "1 / 1",
+                    transform: "translate(-50%, -50%)",
                   }}
                 >
                   <img
@@ -260,15 +263,15 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
               )}
               {customization.leftSleeve.text.trim() && (
                 <div
-                  className="absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center"
+                  className="absolute flex items-center justify-center"
                   style={{
-                    left: angle === "left" ? "79.4%" : "78.6%",
-                    top: "61.8%",
-                    transform: "translate(-50%, -50%) rotate(-2deg)",
+                    left: angle === "left" ? "80.2%" : "79.6%",
+                    top: "59.4%",
+                    transform: `translate(-50%, -50%) rotate(${angle === "left" ? -2.5 : -4}deg)`,
                   }}
                 >
                   <span
-                    className="whitespace-nowrap font-black uppercase tracking-[0.14em] text-neutral-950"
+                    className="whitespace-nowrap font-black uppercase tracking-[0.08em] text-neutral-950"
                     style={{
                       fontSize: sleeveFontPx(customization.leftSleeve.textSizeCm),
                       writingMode: "vertical-rl",
@@ -282,17 +285,18 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
             </div>
           )}
 
+          {/* 3. MANGA DERECHA (visible en Frente y 3/4 Manga Der.) */}
           {!isDesignCard && (angle === "front" || angle === "right") && (
             <div className="pointer-events-none absolute inset-0 z-20">
-              {/* Manga Derecha (lado izquierdo de la foto) */}
               {customization.rightSleeve.logoUrl && (
                 <div
-                  className="absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center"
+                  className="absolute flex items-center justify-center"
                   style={{
                     left: angle === "right" ? "21.5%" : "20.0%",
                     top: "36.2%",
                     width: rightSleeveLogoW,
                     aspectRatio: "1 / 1",
+                    transform: "translate(-50%, -50%)",
                   }}
                 >
                   <img
@@ -304,15 +308,15 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
               )}
               {customization.rightSleeve.text.trim() && (
                 <div
-                  className="absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center"
+                  className="absolute flex items-center justify-center"
                   style={{
-                    left: angle === "right" ? "19.8%" : "19.2%",
-                    top: "61.8%",
-                    transform: "translate(-50%, -50%) rotate(2deg)",
+                    left: angle === "right" ? "18.2%" : "17.9%",
+                    top: "59.4%",
+                    transform: `translate(-50%, -50%) rotate(${angle === "right" ? 2.5 : 4}deg)`,
                   }}
                 >
                   <span
-                    className="whitespace-nowrap font-black uppercase tracking-[0.14em] text-neutral-950"
+                    className="whitespace-nowrap font-black uppercase tracking-[0.08em] text-neutral-950"
                     style={{
                       fontSize: sleeveFontPx(customization.rightSleeve.textSizeCm),
                       writingMode: "vertical-rl",
@@ -326,16 +330,17 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
             </div>
           )}
 
-          {/* 3. VISTA ESPALDA LISA: Principal (21–29 cm) + Inferior cerca del borde (7–9 cm) + Mangas */}
+          {/* 4. VISTA ESPALDA LISA: Principal (21–29 cm) + Inferior cerca del borde (7–9 cm) + Mangas */}
           {!isDesignCard && angle === "back" && (
             <div className="pointer-events-none absolute inset-0 z-20">
               {(customization.back.logoUrl || customization.back.text.trim()) && (
                 <div
-                  className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1 text-center"
+                  className="absolute flex flex-col items-center gap-1 text-center"
                   style={{
                     left: "48.8%",
                     top: "36.5%",
                     width: backMainW,
+                    transform: "translate(-50%, -50%)",
                   }}
                 >
                   {customization.back.logoUrl && (
@@ -355,11 +360,12 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
 
               {(customization.back.lowerLogoUrl || customization.back.lowerText.trim()) && (
                 <div
-                  className="absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-0.5 text-center"
+                  className="absolute flex flex-col items-center gap-0.5 text-center"
                   style={{
                     left: "48.5%",
                     top: "83.5%",
                     width: backLowerW,
+                    transform: "translate(-50%, -50%)",
                   }}
                 >
                   {customization.back.lowerLogoUrl && (
@@ -370,29 +376,39 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
                     />
                   )}
                   {customization.back.lowerText.trim() && (
-                    <span className="whitespace-nowrap text-[8.5px] font-extrabold uppercase tracking-[0.12em] text-neutral-900 sm:text-[9.5px]">
+                    <span className="whitespace-nowrap text-[8.5px] font-extrabold uppercase tracking-[0.06em] text-neutral-950 sm:text-[9.5px]">
                       {customization.back.lowerText.trim()}
                     </span>
                   )}
                 </div>
               )}
 
-              {/* Vista trasera: Manga Izquierda del usuario aparece a la izquierda; Manga Derecha a la derecha */}
+              {/* Vista trasera: Manga Izquierda aparece a la izquierda; Manga Derecha a la derecha */}
               {customization.leftSleeve.logoUrl && (
                 <div
-                  className="absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center"
-                  style={{ left: "20.0%", top: "36.2%", width: leftSleeveLogoW, aspectRatio: "1 / 1" }}
+                  className="absolute flex items-center justify-center"
+                  style={{
+                    left: "20.0%",
+                    top: "36.2%",
+                    width: leftSleeveLogoW,
+                    aspectRatio: "1 / 1",
+                    transform: "translate(-50%, -50%)",
+                  }}
                 >
                   <img src={customization.leftSleeve.logoUrl} alt="" className="max-h-full max-w-full object-contain" />
                 </div>
               )}
               {customization.leftSleeve.text.trim() && (
                 <div
-                  className="absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center"
-                  style={{ left: "19.0%", top: "61.8%", transform: "translate(-50%, -50%) rotate(2deg)" }}
+                  className="absolute flex items-center justify-center"
+                  style={{
+                    left: "17.4%",
+                    top: "59.4%",
+                    transform: "translate(-50%, -50%) rotate(4deg)",
+                  }}
                 >
                   <span
-                    className="whitespace-nowrap font-black uppercase tracking-[0.14em] text-neutral-950"
+                    className="whitespace-nowrap font-black uppercase tracking-[0.08em] text-neutral-950"
                     style={{
                       fontSize: sleeveFontPx(customization.leftSleeve.textSizeCm),
                       writingMode: "vertical-rl",
@@ -406,19 +422,29 @@ export function JacketTryOn({ product, customization, angle, onAngleChange }: Pr
 
               {customization.rightSleeve.logoUrl && (
                 <div
-                  className="absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center"
-                  style={{ left: "77.3%", top: "36.2%", width: rightSleeveLogoW, aspectRatio: "1 / 1" }}
+                  className="absolute flex items-center justify-center"
+                  style={{
+                    left: "77.3%",
+                    top: "36.2%",
+                    width: rightSleeveLogoW,
+                    aspectRatio: "1 / 1",
+                    transform: "translate(-50%, -50%)",
+                  }}
                 >
                   <img src={customization.rightSleeve.logoUrl} alt="" className="max-h-full max-w-full object-contain" />
                 </div>
               )}
               {customization.rightSleeve.text.trim() && (
                 <div
-                  className="absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center"
-                  style={{ left: "78.6%", top: "61.8%", transform: "translate(-50%, -50%) rotate(-2deg)" }}
+                  className="absolute flex items-center justify-center"
+                  style={{
+                    left: "80.2%",
+                    top: "59.4%",
+                    transform: "translate(-50%, -50%) rotate(-4deg)",
+                  }}
                 >
                   <span
-                    className="whitespace-nowrap font-black uppercase tracking-[0.14em] text-neutral-950"
+                    className="whitespace-nowrap font-black uppercase tracking-[0.08em] text-neutral-950"
                     style={{
                       fontSize: sleeveFontPx(customization.rightSleeve.textSizeCm),
                       writingMode: "vertical-rl",
@@ -516,7 +542,7 @@ function loadImg(src: string): Promise<HTMLImageElement | null> {
 }
 
 /** Genera montajes fotográficos limpios (560×560 JPEG DataURL) de la chaqueta blanca oficial en los ángulos
- *  activos con coordenadas calibradas para incrustarlos automáticamente en la Ficha Técnica PDF final. */
+ *  activos con coordenadas 100% idénticas a las 4 guías POSICIONES_LOGO_CHAQUETA*.png. */
 export async function renderModelMontagesForPdf(
   customization: JacketCustomization,
 ): Promise<Partial<Record<TurntableAngle, string>>> {
@@ -570,14 +596,14 @@ export async function renderModelMontagesForPdf(
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillStyle = "#111318";
-      const px = sizeCm === 5 ? 12 : sizeCm === 6 ? 14 : 16;
-      ctx.font = `800 ${px}px Arial, sans-serif`;
+      const px = sizeCm === 5 ? 14 : sizeCm === 6 ? 16 : 19;
+      ctx.font = `900 ${px}px Arial, sans-serif`;
       ctx.fillText(text.trim().toUpperCase().slice(0, 20), 0, 0);
       ctx.restore();
     };
 
     const drawChest = async (rxP: number, ryP: number, lxP: number, lyP: number, scale = 1) => {
-      const lcS = (customization.leftChest.sizeCm / 8) * 50 * scale;
+      const lcS = (customization.leftChest.sizeCm / 8) * 58 * scale;
       await drawCenteredImg(customization.leftChest.logoUrl, S * lxP, S * lyP, lcS, lcS);
 
       const rx = S * rxP;
@@ -596,31 +622,31 @@ export async function renderModelMontagesForPdf(
         ctx.font = `800 ${Math.round(11 * scale)}px Arial, sans-serif`;
         ctx.fillText(customization.rightChest.nameText.trim().toUpperCase().slice(0, 18), rx, ry + 1);
       }
-      const rcS = (customization.rightChest.logoSizeCm / 7) * 38 * scale;
+      const rcS = (customization.rightChest.logoSizeCm / 7) * 40 * scale;
       await drawCenteredImg(customization.rightChest.logoUrl, rx, ry + 26 * scale, rcS, rcS);
     };
 
     if (ang === "front") {
-      await drawChest(0.383, 0.308, 0.588, 0.308, 1);
-      const ls = (customization.leftSleeve.logoSizeCm / 7.5) * 38;
+      await drawChest(0.384, 0.308, 0.588, 0.308, 1);
+      const ls = (customization.leftSleeve.logoSizeCm / 7.5) * 42;
       await drawCenteredImg(customization.leftSleeve.logoUrl, S * 0.771, S * 0.362, ls, ls);
       drawVerticalSleeveText(
         customization.leftSleeve.text,
-        S * 0.786,
-        S * 0.618,
+        S * 0.796,
+        S * 0.594,
         customization.leftSleeve.textSizeCm,
         customization.leftSleeve.verticalDir,
-        -2,
+        -4,
       );
-      const rs = (customization.rightSleeve.logoSizeCm / 7.5) * 38;
+      const rs = (customization.rightSleeve.logoSizeCm / 7.5) * 42;
       await drawCenteredImg(customization.rightSleeve.logoUrl, S * 0.2, S * 0.362, rs, rs);
       drawVerticalSleeveText(
         customization.rightSleeve.text,
-        S * 0.192,
-        S * 0.618,
+        S * 0.179,
+        S * 0.594,
         customization.rightSleeve.textSizeCm,
         customization.rightSleeve.verticalDir,
-        2,
+        4,
       );
     } else if (ang === "back") {
       const bmS = (customization.back.sizeCm / 25) * 145;
@@ -649,53 +675,52 @@ export async function renderModelMontagesForPdf(
           customization.back.lowerLogoUrl ? S * 0.885 : S * 0.835,
         );
       }
-      const ls = (customization.leftSleeve.logoSizeCm / 7.5) * 38;
+      const ls = (customization.leftSleeve.logoSizeCm / 7.5) * 42;
       await drawCenteredImg(customization.leftSleeve.logoUrl, S * 0.2, S * 0.362, ls, ls);
       drawVerticalSleeveText(
         customization.leftSleeve.text,
-        S * 0.19,
-        S * 0.618,
+        S * 0.174,
+        S * 0.594,
         customization.leftSleeve.textSizeCm,
         customization.leftSleeve.verticalDir,
-        2,
+        4,
       );
-      const rs = (customization.rightSleeve.logoSizeCm / 7.5) * 38;
+      const rs = (customization.rightSleeve.logoSizeCm / 7.5) * 42;
       await drawCenteredImg(customization.rightSleeve.logoUrl, S * 0.773, S * 0.362, rs, rs);
       drawVerticalSleeveText(
         customization.rightSleeve.text,
-        S * 0.786,
-        S * 0.618,
+        S * 0.802,
+        S * 0.594,
         customization.rightSleeve.textSizeCm,
         customization.rightSleeve.verticalDir,
-        -2,
+        -4,
       );
     } else if (ang === "left") {
-      await drawChest(0.331, 0.279, 0.54, 0.285, 0.92);
-      const ls = (customization.leftSleeve.logoSizeCm / 7.5) * 42;
+      await drawChest(0.331, 0.279, 0.54, 0.285, 0.96);
+      const ls = (customization.leftSleeve.logoSizeCm / 7.5) * 44;
       await drawCenteredImg(customization.leftSleeve.logoUrl, S * 0.773, S * 0.362, ls, ls);
       drawVerticalSleeveText(
         customization.leftSleeve.text,
-        S * 0.794,
-        S * 0.618,
+        S * 0.802,
+        S * 0.594,
         customization.leftSleeve.textSizeCm,
         customization.leftSleeve.verticalDir,
-        -2,
+        -2.5,
       );
     } else if (ang === "right") {
-      await drawChest(0.458, 0.279, 0.658, 0.285, 0.92);
-      const rs = (customization.rightSleeve.logoSizeCm / 7.5) * 42;
+      await drawChest(0.458, 0.279, 0.658, 0.285, 0.96);
+      const rs = (customization.rightSleeve.logoSizeCm / 7.5) * 44;
       await drawCenteredImg(customization.rightSleeve.logoUrl, S * 0.215, S * 0.362, rs, rs);
       drawVerticalSleeveText(
         customization.rightSleeve.text,
-        S * 0.198,
-        S * 0.618,
+        S * 0.182,
+        S * 0.594,
         customization.rightSleeve.textSizeCm,
         customization.rightSleeve.verticalDir,
-        2,
+        2.5,
       );
     }
 
-    // Banda inferior discreta con ángulo
     ctx.fillStyle = "rgba(10,12,14,0.85)";
     ctx.fillRect(0, S - 30, S, 30);
     ctx.fillStyle = "#c5ff33";

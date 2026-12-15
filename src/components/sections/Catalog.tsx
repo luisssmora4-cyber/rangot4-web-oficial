@@ -1080,7 +1080,7 @@ export function Catalog() {
         </div>
 
         {/* =====================================================================
-            FILA 2 · CALZADOS (A1WIN Pro $55 BCV + Tarjeta de Catálogo Completo y Mayor)
+            FILA 2 · CALZADOS (A1WIN Pro $55 BCV)
            ===================================================================== */}
         <div className="mt-8 border-t border-black/10 pt-7 sm:mt-11 sm:pt-9">
           <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 sm:mb-4">
@@ -1104,7 +1104,7 @@ export function Catalog() {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 items-stretch gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5">
             <div className="mx-auto w-[78%] sm:mx-0 sm:w-full">
               <A1WinSneakerCard
                 seen={seen}
@@ -1112,80 +1112,6 @@ export function Catalog() {
                 onOpen={() => setOpenId(CALZADO_A1WIN.id)}
                 onClose={() => setOpenId((cur) => (cur === CALZADO_A1WIN.id ? null : cur))}
               />
-            </div>
-
-            {/* Panel editorial complementario estilo On.com: acceso directo a las 40 chaquetas, líneas y cotización al mayor */}
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="flex flex-col justify-between rounded-[22px] border border-black/10 bg-white p-5 shadow-[0_8px_28px_rgba(0,0,0,0.05)] sm:rounded-[24px] sm:p-7 lg:col-span-3"
-            >
-              <div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-neutral-950 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] text-[#c5ff33]">
-                  Catálogo Oficial Completo
-                </span>
-                <h4 className="mt-3 text-xl font-bold leading-tight tracking-tight text-neutral-950 sm:text-2xl lg:text-[28px]">
-                  Explora los {CATALOGO_MODELOS.length} cortavientos, cuello mao, presentación y franelas.
-                </h4>
-                <p className="mt-2 max-w-2xl text-xs leading-relaxed text-neutral-600 sm:text-sm">
-                  Organizados por gama cromática para que elijas rápido: oscuros, azules, verdes, claros y colores fuertes.
-                  Tallas de adultos y niños, con capacidad desde 1 hasta 5.000 unidades por modelo.
-                </p>
-
-                {/* Accesos directos a cada línea del catálogo completo */}
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => openFullCatalog("chaquetas", "cortaviento")}
-                    className="rounded-full border border-black/15 bg-neutral-50 px-3.5 py-1.5 text-xs font-semibold text-neutral-900 transition hover:border-neutral-950 hover:bg-neutral-950 hover:text-[#c5ff33]"
-                  >
-                    Cortaviento ({CATALOGO_MODELOS.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openFullCatalog("chaquetas", "cuello-mao")}
-                    className="rounded-full border border-black/15 bg-neutral-50 px-3.5 py-1.5 text-xs font-semibold text-neutral-900 transition hover:border-neutral-950 hover:bg-neutral-950 hover:text-[#c5ff33]"
-                  >
-                    Cuello Mao
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openFullCatalog("chaquetas", "cuello-presentacion")}
-                    className="rounded-full border border-black/15 bg-neutral-50 px-3.5 py-1.5 text-xs font-semibold text-neutral-900 transition hover:border-neutral-950 hover:bg-neutral-950 hover:text-[#c5ff33]"
-                  >
-                    Cuello Presentación
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => openFullCatalog("franelas", "manga-corta")}
-                    className="rounded-full border border-black/15 bg-neutral-50 px-3.5 py-1.5 text-xs font-semibold text-neutral-900 transition hover:border-neutral-950 hover:bg-neutral-950 hover:text-[#c5ff33]"
-                  >
-                    Franelas
-                  </button>
-                </div>
-              </div>
-
-              <div className="mt-5 flex flex-wrap items-center gap-2.5 border-t border-black/8 pt-4 sm:mt-6 sm:pt-5">
-                <StarButton
-                  onClick={() => openFullCatalog("chaquetas", "cortaviento")}
-                  lightColor="#c5ff33"
-                  glowAura
-                  duration={2.2}
-                  className="h-10 px-5 text-xs font-bold sm:h-11 sm:px-6 sm:text-[13.5px]"
-                >
-                  <span>Abrir catálogo completo ({CATALOGO_MODELOS.length} modelos)</span>
-                  <ArrowRight className="size-3.5 text-[#c5ff33]" />
-                </StarButton>
-
-                <a
-                  href={waBigOrderLink("Te escribo desde rangot4.com para cotizar un pedido al mayor.")}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex h-10 items-center gap-2 rounded-full border border-neutral-950/15 bg-neutral-50 px-4 text-xs font-bold text-neutral-950 transition hover:border-[#8cc400] hover:bg-[#c5ff33] hover:text-black sm:h-11 sm:px-5"
-                >
-                  <MessageCircle className="size-3.5 text-neutral-900" />
-                  <span>Pedidos grandes · WhatsApp</span>
-                </a>
-              </div>
             </div>
           </div>
         </div>

@@ -22,7 +22,6 @@ import {
   ADULT_SIZES,
   CATALOGO_MODELOS,
   getProductColorConfig,
-  KID_SIZES,
   MAX_ORDER_QTY,
 } from "@/data/catalog";
 import { waLink } from "@/data/site";
@@ -150,15 +149,10 @@ export function CleoOrder() {
   const [pdfData, setPdfData] = useState<OrderPdfData | null>(null);
 
   useEffect(() => {
-    if (recommendedSize && !selectedSizes.includes(recommendedSize)) {
-      setSelectedSizes((prev) => [...prev, recommendedSize]);
+    if (recommendedSize) {
+      setSelectedSizes([recommendedSize]);
     }
-  }, [recommendedSize, selectedSizes]);
-
-  const toggleSize = (s: string) =>
-    setSelectedSizes((prev) =>
-      prev.includes(s) ? (prev.length > 1 ? prev.filter((x) => x !== s) : prev) : [...prev, s],
-    );
+  }, [recommendedSize]);
 
   // Modelos activos para mostrar paletas de sublimación y referencia del modelo
   const manualModelObj = CATALOGO_MODELOS.find((m) => m.code === manualModelCode) ?? CATALOGO_MODELOS[0];
@@ -329,15 +323,18 @@ export function CleoOrder() {
             className="text-[clamp(1.4rem,2.5vw,2.2rem)] leading-tight tracking-[-0.03em]"
           />
           <p className="mt-1 text-xs text-white/60 sm:text-sm">
-            Ubica tus logos, nombres y mangas en la chaqueta blanca a la izquierda, y confirma tu ficha de pedido a la derecha.
+            Completa tus datos y prendas, ubica tus logos en la chaqueta blanca y elige tus fechas de producción.
           </p>
         </header>
 
-        <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-12">
+        <form
+          onSubmit={handleGeneratePdf}
+          className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12 lg:grid-rows-[auto_1fr] lg:gap-x-5 lg:gap-y-0"
+        >
           {/* ========================================================================
-              COLUMNA IZQUIERDA: CHAQUETA BLANCA 4 ÁNGULOS + PERSONALIZADOR 5 ZONAS
+              MÓVIL: PASO 2 · ESCRITORIO: COLUMNA IZQUIERDA (CHAQUETA BLANCA + 5 ZONAS)
              ======================================================================== */}
-          <div className="flex flex-col gap-3.5 lg:col-span-5">
+          <div className="order-2 flex flex-col gap-3.5 lg:col-span-5 lg:col-start-1 lg:row-span-2 lg:row-start-1">
             <JacketTryOn
               product={previewModelObj}
               customization={customization}
@@ -348,12 +345,9 @@ export function CleoOrder() {
           </div>
 
           {/* ========================================================================
-              COLUMNA DERECHA: ENCUESTA / FORMULARIO LIMPIO Y ESPACIOSO
+              MÓVIL: PASO 1 · ESCRITORIO: COLUMNA DERECHA SUPERIOR (DATOS, PRENDAS Y COLORES)
              ======================================================================== */}
-          <form
-            onSubmit={handleGeneratePdf}
-            className="flex flex-col overflow-hidden rounded-[26px] border border-white/14 bg-[#0d0e13]/95 shadow-2xl backdrop-blur-xl lg:col-span-7 lg:h-[852px]"
-          >
+          <div className="order-1 overflow-hidden rounded-[24px] border border-white/14 bg-[#0d0e13]/95 shadow-2xl backdrop-blur-xl lg:col-span-7 lg:col-start-6 lg:row-start-1 lg:rounded-t-[26px] lg:rounded-b-none lg:border-b-0">
             {/* Cabecera fija del formulario */}
             <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/10 px-4 py-3.5 sm:px-6 sm:py-4">
               <div>
@@ -361,7 +355,7 @@ export function CleoOrder() {
                   Ficha avanzada de pedido y producción
                 </span>
                 <h3 className="mt-0.5 text-base font-bold tracking-tight text-white sm:text-xl">
-                  Confirma tus prendas, tallas, colores y fechas
+                  Tus datos, prendas y colores
                 </h3>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -379,8 +373,7 @@ export function CleoOrder() {
               </div>
             </div>
 
-            {/* Área desplazable con cursor o tacto */}
-            <div className="r4-scroll flex-1 space-y-5 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5 lg:max-h-none">
+            <div className="space-y-5 px-4 py-4 sm:px-6 sm:py-5">
               {/* 1. TIPO DE CLIENTE */}
               <div>
                 <span className="mb-1.5 block text-xs font-semibold text-white/75">Modalidad de pedido</span>
@@ -696,54 +689,15 @@ export function CleoOrder() {
                   })}
                 </div>
               </div>
+            </div>
+          </div>
 
-              {/* 5. CONFIRMACIÓN DE TALLAS (ADULTOS + NIÑOS) */}
-              <div>
-                <span className="mb-1.5 block text-xs font-medium text-white/75">
-                  Confirmación de tallas{" "}
-                  {groupedItems.length > 0 ? "(ya traídas del carrito + extras opcionales)" : "(Adultos y Niños)"}
-                </span>
-                <div className="flex flex-wrap gap-1.5">
-                  {ADULT_SIZES.map((s) => {
-                    const active = selectedSizes.includes(s);
-                    return (
-                      <button
-                        key={s}
-                        type="button"
-                        onClick={() => toggleSize(s)}
-                        className={`min-w-[38px] rounded-full border px-2.5 py-1 text-[11.5px] transition ${
-                          active
-                            ? "border-[#c5ff33] bg-[#c5ff33] font-bold text-black"
-                            : "border-white/15 bg-white/[0.04] text-white/75 hover:border-white/40"
-                        }`}
-                      >
-                        {s}
-                      </button>
-                    );
-                  })}
-                  <span className="mx-1 self-center text-[10px] uppercase tracking-wider text-white/40">Niños:</span>
-                  {KID_SIZES.map((s) => {
-                    const tag = `Niño ${s}`;
-                    const active = selectedSizes.includes(tag);
-                    return (
-                      <button
-                        key={tag}
-                        type="button"
-                        onClick={() => toggleSize(tag)}
-                        className={`min-w-[32px] rounded-full border px-2 py-1 text-[11px] transition ${
-                          active
-                            ? "border-[#c5ff33] bg-[#c5ff33] font-bold text-black"
-                            : "border-white/15 bg-white/[0.04] text-white/65 hover:border-white/40"
-                        }`}
-                      >
-                        {s}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* 6. CALENDARIO VISUAL DE PRODUCCIÓN (INICIO Y ENTREGA ESTILO AGENDA) */}
+          {/* ========================================================================
+              MÓVIL: PASO 3 · ESCRITORIO: COLUMNA DERECHA INFERIOR (FECHAS, OPINIÓN EXTRA Y PDF)
+             ======================================================================== */}
+          <div className="order-3 overflow-hidden rounded-[24px] border border-white/14 bg-[#0d0e13]/95 shadow-2xl backdrop-blur-xl lg:col-span-7 lg:col-start-6 lg:row-start-2 lg:rounded-t-none lg:rounded-b-[26px] lg:border-t-0">
+            <div className="space-y-5 px-4 py-4 sm:px-6 sm:pb-5 sm:pt-2">
+              {/* CALENDARIO VISUAL DE PRODUCCIÓN (INICIO Y ENTREGA ESTILO AGENDA) */}
               <ProductionCalendar
                 startDate={productionStart}
                 deliveryDate={requestedDelivery}
@@ -758,7 +712,7 @@ export function CleoOrder() {
                 }}
               />
 
-              {/* 8. COMENTARIOS ADICIONALES */}
+              {/* COMENTARIOS ADICIONALES / OPINIÓN EXTRA */}
               <label className="block">
                 <span className="mb-1 block text-xs font-medium text-white/75">
                   Comentarios adicionales de entrega o confección
@@ -779,7 +733,7 @@ export function CleoOrder() {
               )}
             </div>
 
-            {/* Pie fijo del formulario con StarButton verde fluorescente + blur (despejado del botón flotante C.L.E.O.) */}
+            {/* Pie del formulario con StarButton verde fluorescente + blur (despejado del botón flotante C.L.E.O.) */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-[#0a0b0f]/95 px-5 py-4 sm:justify-start sm:gap-7 sm:px-6">
               <div>
                 <span className="block text-[10.5px] uppercase tracking-[0.14em] text-white/45">Total estimado</span>
@@ -798,8 +752,8 @@ export function CleoOrder() {
                 <span>Obtener Ficha PDF</span>
               </StarButton>
             </div>
-          </form>
-        </div>
+          </div>
+        </form>
       </div>
 
       {/* Modal multipaso: ThinkingOrb pantalla completa → Lectura PDF → Firma obligatoria → Descarga */}

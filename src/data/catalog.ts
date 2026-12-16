@@ -486,7 +486,7 @@ export const CALZADO_A1WIN = {
       upperHex: "#141518",
       soleHex: "#141518",
       tintHex: "#27272a",
-      image: asset("images/calzado/a1win-negro-suela-negra.webp"),
+      image: asset("images/calzado/a1win-negro-suela-negra-v2.webp"),
       swatches: [
         { name: "Knit Negro", hex: "#141518", code: "A1W-BK" },
         { name: "Suela Negra", hex: "#1d1e22", code: "SOLE-BK" },
@@ -500,7 +500,7 @@ export const CALZADO_A1WIN = {
       upperHex: "#141518",
       soleHex: "#f8fafc",
       tintHex: "#3f3f46",
-      image: asset("images/calzado/a1win-negro-suela-blanca.webp"),
+      image: asset("images/calzado/a1win-negro-suela-blanca-v2.webp"),
       swatches: [
         { name: "Knit Negro", hex: "#141518", code: "A1W-BK" },
         { name: "Suela Blanca", hex: "#f8fafc", code: "SOLE-WH" },
@@ -514,7 +514,7 @@ export const CALZADO_A1WIN = {
       upperHex: "#183e91",
       soleHex: "#f8fafc",
       tintHex: "#1d4ed8",
-      image: asset("images/calzado/a1win-azul-suela-blanca.webp"),
+      image: asset("images/calzado/a1win-azul-suela-blanca-v2.webp"),
       swatches: [
         { name: "Knit Azul Naval", hex: "#183e91", code: "A1W-BL" },
         { name: "Suela Blanca", hex: "#f8fafc", code: "SOLE-WH" },

@@ -57,7 +57,8 @@ export async function saveClubLeadToSheets(payload: {
         source: payload.source,
       }),
     });
-    return res.ok;
+    const result = await res.json().catch(() => null);
+    return res.ok && result?.ok === true && result?.saved === "club";
   } catch {
     return false;
   }

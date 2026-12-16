@@ -7,42 +7,20 @@ import { RANGOT4_LOGO_PATH, RANGOT4_LOGO_VIEWBOX } from "@/data/rangot4LogoPath"
 import { saveClubLeadToSheets } from "@/lib/sheetsApi";
 import { asset } from "@/lib/utils";
 
-const SESSION_KEY = "r4-club-popup-seen";
-const STORAGE_KEY = "r4-club-leads";
-const SUBSCRIBED_KEY = "r4-club-subscribed";
-const DISMISS_UNTIL_KEY = "r4-club-dismissed-until";
-const COOKIE_NAME = "r4_club_member";
-const DISMISS_COOLDOWN_MS = 24 * 60 * 60 * 1000;
-
-function hasClubCookie(): boolean {
-  if (typeof document === "undefined") return false;
-  return document.cookie.split(";").some((c) => c.trim().startsWith(`${COOKIE_NAME}=1`));
-}
-
-function setClubCookie(): void {
-  if (typeof document === "undefined") return;
-  const maxAge = 60 * 60 * 24 * 365 * 2; // 2 años
-  document.cookie = `${COOKIE_NAME}=1; Max-Age=${maxAge}; Path=/; SameSite=Lax`;
-}
+const SESSION_KEY = "r4-club-popup-seen-v2";
+const SUBSCRIBED_KEY = "r4-club-confirmed-v2";
+const OPEN_EVENT = "r4:open-club";
 
 function shouldSuppressClubPopup(): boolean {
-  if (hasClubCookie()) return true;
   try {
-    if (localStorage.getItem(SUBSCRIBED_KEY) === "1") return true;
-    // Reconoce también suscripciones guardadas antes de esta actualización
-    const existing = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-    if (Array.isArray(existing) && existing.length > 0) {
-      localStorage.setItem(SUBSCRIBED_KEY, "1");
-      setClubCookie();
-      return true;
-    }
-    if (sessionStorage.getItem(SESSION_KEY) === "1") return true;
-    const until = Number(localStorage.getItem(DISMISS_UNTIL_KEY) || "0");
-    if (Number.isFinite(until) && Date.now() < until) return true;
+    return localStorage.getItem(SUBSCRIBED_KEY) === "1" || sessionStorage.getItem(SESSION_KEY) === "1";
   } catch {
-    /* sin almacenamiento */
+    return false;
   }
-  return false;
+}
+
+export function openClubPopup() {
+  window.dispatchEvent(new Event(OPEN_EVENT));
 }
 
 /** Ventana emergente "Club RangoT4" que aparece a los 4 segundos de entrar al sitio.
@@ -54,6 +32,7 @@ export function ClubPopup() {
   const [email, setEmail] = useState("");
   const [hint, setHint] = useState<string | null>(null);
   const [joined, setJoined] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     const sync = () => setIsMobile(window.innerWidth < 640);
@@ -62,25 +41,37 @@ export function ClubPopup() {
   }, []);
 
   useEffect(() => {
-    if (shouldSuppressClubPopup()) return;
-    const timer = window.setTimeout(() => {
-      if (!shouldSuppressClubPopup()) setOpen(true);
-    }, 4000);
-    return () => window.clearTimeout(timer);
+    let timer: number | undefined;
+    const schedule = () => {
+      if (document.visibilityState !== "visible" || shouldSuppressClubPopup()) return;
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (!shouldSuppressClubPopup()) setOpen(true);
+      }, 4000);
+    };
+    const show = () => {
+      setHint(null);
+      setJoined(false);
+      setOpen(true);
+    };
+    schedule();
+    document.addEventListener("visibilitychange", schedule);
+    window.addEventListener(OPEN_EVENT, show);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", schedule);
+      window.removeEventListener(OPEN_EVENT, show);
+    };
   }, []);
 
   const dismiss = () => {
     setOpen(false);
-    try {
-      sessionStorage.setItem(SESSION_KEY, "1");
-      localStorage.setItem(DISMISS_UNTIL_KEY, String(Date.now() + DISMISS_COOLDOWN_MS));
-    } catch {
-      /* sin almacenamiento */
-    }
+    try { sessionStorage.setItem(SESSION_KEY, "1"); } catch { /* sin almacenamiento */ }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     const cleanPhone = phone.trim();
     const cleanEmail = email.trim();
     if (!cleanPhone && !cleanEmail) {
@@ -88,25 +79,18 @@ export function ClubPopup() {
       return;
     }
     setHint(null);
+    setSaving(true);
     const source: "mobile" | "desktop" = isMobile ? "mobile" : "desktop";
-    const entry = {
-      phone: cleanPhone || null,
-      email: cleanEmail || null,
-      joinedAt: new Date().toISOString(),
-      source,
-    };
-    setClubCookie();
+    const saved = await saveClubLeadToSheets({ phone: cleanPhone || null, email: cleanEmail || null, source });
+    setSaving(false);
+    if (!saved) {
+      setHint("No pudimos guardar tu registro. Inténtalo de nuevo.");
+      return;
+    }
     try {
-      const prev = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
-      const list = Array.isArray(prev) ? prev : [];
-      list.push(entry);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
       localStorage.setItem(SUBSCRIBED_KEY, "1");
       sessionStorage.setItem(SESSION_KEY, "1");
-    } catch {
-      /* sin almacenamiento */
-    }
-    void saveClubLeadToSheets({ phone: entry.phone, email: entry.email, source });
+    } catch { /* el registro ya está guardado */ }
     setJoined(true);
     window.setTimeout(() => setOpen(false), 2600);
   };
@@ -131,7 +115,7 @@ export function ClubPopup() {
             exit={{ opacity: 0, scale: 0.95, y: 12 }}
             transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-[365px] overflow-hidden rounded-[28px] border border-[#c5ff33]/35 bg-[#060706] text-white shadow-[0_30px_90px_rgba(0,0,0,0.85)] sm:max-w-[780px]"
+            className="relative max-h-[92dvh] w-full max-w-[365px] overflow-y-auto rounded-[28px] border border-[#c5ff33]/35 bg-[#060706] text-white shadow-[0_30px_90px_rgba(0,0,0,0.85)] sm:max-w-[780px]"
           >
             {/* Video de fondo adaptativo: horizontal para PC, vertical para teléfono */}
             <div aria-hidden className="absolute inset-0 z-0 overflow-hidden">
@@ -232,12 +216,13 @@ export function ClubPopup() {
                   <div className="flex flex-wrap items-center gap-3 pt-1">
                     <StarButton
                       type="submit"
+                      disabled={saving}
                       glowAura
                       lightColor="#c5ff33"
                       duration={2.2}
                       className="h-11 flex-1 px-6 text-sm font-bold sm:flex-initial"
                     >
-                      Quiero unirme al Club
+                      {saving ? "Guardando registro…" : "Quiero unirme al Club"}
                     </StarButton>
                     <button
                       type="button"

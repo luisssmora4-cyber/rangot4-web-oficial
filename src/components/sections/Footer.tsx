@@ -2,6 +2,7 @@ import { ArrowUp, MessageCircle } from "lucide-react";
 import HalftoneWordmarkFooter from "@/components/ui/halftone-wordmark-footer";
 import { ThinkingOrb } from "@/components/ui/thinking-orbs";
 import { GlowButton } from "@/components/ui/glow-button";
+import { openClubPopup } from "@/components/site/ClubPopup";
 import { Typed, mdSegs } from "@/components/site/Typed";
 import { RANGOT4_LOGO_PATH, RANGOT4_LOGO_VIEWBOX } from "@/data/rangot4LogoPath";
 import { SITE, waBigOrderLink, waLink } from "@/data/site";
@@ -91,6 +92,11 @@ export function Footer() {
                     </button>
                   </li>
                 ))}
+                <li>
+                  <button type="button" onClick={openClubPopup} className="transition hover:text-[#c5ff33]">
+                    Club RangoT4
+                  </button>
+                </li>
               </ul>
             </div>
 

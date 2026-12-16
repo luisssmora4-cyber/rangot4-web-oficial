@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Menu, Navigation, ShoppingCart, X } from "lucide-react";
+import { Menu, Navigation, ShoppingCart, Sparkles, X } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { SITE } from "@/data/site";
+import { openClubPopup } from "@/components/site/ClubPopup";
 
 type Tone = "dark" | "light";
 
@@ -176,6 +177,15 @@ export function SiteNav() {
             <span className="text-[10px] opacity-60">{mobileMenu ? "▲" : "▼"}</span>
           </button>
         </nav>
+
+        <button
+          type="button"
+          onClick={openClubPopup}
+          aria-label="Abrir registro del Club RangoT4"
+          className="pointer-events-auto flex h-10 items-center gap-1.5 rounded-full border border-[#c5ff33]/60 bg-black/85 px-3 text-xs font-bold text-[#c5ff33] backdrop-blur-xl transition hover:bg-[#c5ff33] hover:text-black sm:h-12 sm:px-4"
+        >
+          <Sparkles className="size-4" /> Club
+        </button>
 
         {/* Botón flotante del carrito (siempre accesible cuando hay prendas o en la barra) */}
         <AnimatePresence>

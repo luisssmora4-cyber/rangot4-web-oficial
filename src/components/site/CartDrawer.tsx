@@ -1,12 +1,11 @@
+import { fmtEUR } from "@/lib/formatMoney";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Minus, Plus, ShoppingCart, Trash2, X } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { MAX_ORDER_QTY } from "@/data/catalog";
 
-function fmtUSD(v: number) {
-  return `$${v.toFixed(2).replace(".", ",")} BCV`;
-}
+
 
 /** Pestaña lateral del carrito agrupada por modelo:
  *  una sola miniatura por chaqueta/textura y debajo cada talla con su sumador editable (hasta 5.000 uds). */
@@ -132,7 +131,7 @@ export function CartDrawer() {
                               {group.totalQty.toLocaleString("es-VE")} ud{group.totalQty === 1 ? "" : "s"} ·{" "}
                               {group.entries.length} {group.entries.length === 1 ? "talla" : "tallas"}
                             </span>
-                            <span className="font-bold tabular-nums text-neutral-950">{fmtUSD(group.subtotal)}</span>
+                            <span className="font-bold tabular-nums text-neutral-950">{fmtEUR(group.subtotal)}</span>
                           </div>
                         </div>
                       </div>
@@ -149,12 +148,12 @@ export function CartDrawer() {
                                 {entry.size}
                               </span>
                               <span className="text-[11px] text-neutral-500">
-                                {fmtUSD(entry.qty * group.price)}
+                                {fmtEUR(entry.qty * group.price)}
                               </span>
                             </div>
 
                             <div className="flex items-center gap-1">
-                              <div className="flex items-center rounded-full border border-black/12 bg-neutral-50 px-0.5 py-0.5">
+                              {group.isTexture ? <span className="text-xs font-bold text-neutral-600">1 selección</span> : <div className="flex items-center rounded-full border border-black/12 bg-neutral-50 px-0.5 py-0.5">
                                 <button
                                   type="button"
                                   onClick={() => updateQty(group.code, entry.size, -1)}
@@ -183,7 +182,7 @@ export function CartDrawer() {
                                 >
                                   <Plus className="size-3" />
                                 </button>
-                              </div>
+                              </div>}
                               <button
                                 type="button"
                                 onClick={() => removeItem(group.code, entry.size)}
@@ -214,7 +213,7 @@ export function CartDrawer() {
                   animate={{ scale: 1, opacity: 1 }}
                   className="text-2xl font-bold tracking-tight tabular-nums text-neutral-950"
                 >
-                  {fmtUSD(totalAmount)}
+                  {fmtEUR(totalAmount)}
                 </motion.span>
               </div>
               <button

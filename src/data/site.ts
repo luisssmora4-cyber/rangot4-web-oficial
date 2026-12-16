@@ -5,9 +5,28 @@ export const SITE = {
   // Número de Juan para pedidos grandes y cotizaciones corporativas (actualizar aquí si cambia)
   whatsappJuan: "584241218813",
   instagram: "@rangot4",
+  payment: {
+    bank: import.meta.env.VITE_PAYMENT_BANK || "Banesco",
+    phone: import.meta.env.VITE_PAYMENT_PHONE || "04241218813",
+    id: import.meta.env.VITE_PAYMENT_ID || "21376364",
+  },
 };
 
 export const waLink = (msg: string) => `https://wa.me/${SITE.whatsapp}?text=${encodeURIComponent(msg)}`;
+export const waJuanLink = (msg:string) => `https://wa.me/${SITE.whatsappJuan}?text=${encodeURIComponent(msg)}`;
+export function textureRequestLink(kind: "initial" | "extra" | "renew" = "initial") {
+  const p = SITE.payment;
+  const payment = p.bank && p.phone && p.id
+    ? `Pago móvil RangoT4: banco ${p.bank}, teléfono ${p.phone}, cédula/RIF ${p.id}.`
+    : "Por favor, compárteme los datos de pago móvil.";
+  return `https://wa.me/${SITE.whatsappJuan}?text=${encodeURIComponent([
+    kind === "renew" ? "Hola Juan, soy un usuario registrado y solicito renovar mi acceso VIP." : "Hola Juan, quiero solicitar el código VIP de Texturas Exclusivas.",
+    kind === "renew" ? "Renovación sin costo. Solicito acceso en un plazo de 30 minutos." : `Monto a pagar: ${kind === "extra" ? "10" : "13"} €.`,
+    ...(kind === "renew" ? [] : [payment]),
+    "Enviaré la captura del pago."
+  ].join("\n"))}`;
+}
+
 export const waBigOrderLink = (extra?: string) =>
   `https://wa.me/${SITE.whatsappJuan}?text=${encodeURIComponent(
     extra

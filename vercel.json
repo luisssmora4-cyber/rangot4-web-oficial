@@ -8,6 +8,12 @@
     },
     "api/sheets.js": {
       "maxDuration": 20
+    },
+    "api/order-files.js": {
+      "maxDuration": 25
+    },
+    "api/whatsapp-order.js": {
+      "maxDuration": 60
     }
   }
 }

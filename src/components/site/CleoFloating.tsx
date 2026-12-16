@@ -1,3 +1,4 @@
+import { fmtEUR } from "@/lib/formatMoney";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUp, MessageCircle, Sparkles, X } from "lucide-react";
@@ -39,7 +40,7 @@ const SECTION_HINTS: Record<string, SectionHint> = {
     id: "nuevo",
     title: "Lo nuevo",
     bubble: "¿Te llamó la atención alguno de los lanzamientos nuevos?",
-    suggestions: ["Quiero personalizar un modelo", "Ver precios BCV"],
+    suggestions: ["Quiero personalizar un modelo", "Ver precios en euros"],
   },
   modelos: {
     id: "modelos",
@@ -101,7 +102,7 @@ export function CleoFloating() {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: "assistant",
-      text: "¡Hola! Soy C.L.E.O., tu asesora personal de RangoT4. Pregúntame lo que necesites sobre modelos, tallas, precios BCV, personalización o pedidos grandes.",
+      text: "¡Hola! Soy C.L.E.O., tu asesora personal de RangoT4. Pregúntame lo que necesites sobre modelos, tallas, precios en euros, personalización o pedidos grandes.",
     },
   ]);
   const [input, setInput] = useState("");
@@ -158,7 +159,7 @@ export function CleoFloating() {
 
     const cartSummary =
       totalQty > 0
-        ? ` | Carrito (${totalQty} uds, $${totalAmount.toFixed(2)} BCV): ${groupedItems
+        ? ` | Carrito (${totalQty} uds, ${fmtEUR(totalAmount)}): ${groupedItems
             .slice(0, 4)
             .map((g) => `${g.name} [${g.entries.map((e) => `${e.size}×${e.qty}`).join(",")}]`)
             .join("; ")}`
@@ -187,12 +188,12 @@ export function CleoFloating() {
         const greetings = [
           "¡Hola! Qué gusto saludarte por acá. Cuéntame, ¿estás buscando alguna chaqueta, calzado o quieres armar un pedido personalizado?",
           "¡Hola de nuevo! Aquí sigo contigo en línea. Dime qué modelo te llamó la atención o en qué te puedo asesorar.",
-          "¡Buenas! Todo listo por acá en RangoT4. ¿Quieres que veamos tallas, precios BCV o personalización con tus logos?",
+          "¡Buenas! Todo listo por acá en RangoT4. ¿Quieres que veamos tallas, precios en euros o personalización con tus logos?",
         ];
         reply = greetings[nextHistory.length % greetings.length];
       } else if (/precio|cuesta|vale|bcv|oferta|zapato|a1win|franela/.test(lower)) {
         reply =
-          "¡Con gusto! Todos nuestros precios están expresados a tasa BCV:\n• Chaquetas (Cortaviento, Cuello Mao y Presentación): $69,99 BCV\n• Calzados A1WIN Pro (3 combinaciones): oferta especial $55 BCV (antes $69,99)\n• Franelas deportivas: $24,99 BCV\n• Texturas VIP exclusivas: $12,99 BCV\n\nSi planeas un pedido grande o institucional, puedo conectarte directo con Juan para darte una cotización especial.";
+          "¡Con gusto! Todos nuestros precios están expresados en euros:\n• Chaquetas (Cortaviento, Cuello Mao y Presentación): 69,99 €\n• Calzados A1WIN Pro (3 combinaciones): oferta especial 55 € (antes 69,99 €)\n• Franelas deportivas: 24,99 €\n• Texturas VIP exclusivas: primera selección 13 €, adicionales 10 €\n\nSi planeas un pedido grande o institucional, puedo conectarte directo con Juan para darte una cotización especial.";
       } else if (/propio|desde cero|nuevo diseño|crear/.test(lower)) {
         reply =
           "¡Claro que sí! En RangoT4 creamos diseños propios desde cero: tela, colores, patrón, logos en 5 zonas y grados militares. Cuéntame cuántas unidades estimas y te ayudo a armarlo o te conecto directo con Juan por WhatsApp.";
@@ -204,12 +205,12 @@ export function CleoFloating() {
           "Nuestro tiempo estándar de confección es de 10 días hábiles desde la fecha de inicio que elijas en el calendario de Pedido. Para lotes grandes (100+ unidades) reservamos 15 días hábiles y coordinamos contigo para asegurar entrega puntual.";
       } else if (/vip|código|codigo|textura/.test(lower)) {
         reply =
-          "Las Texturas Exclusivas ($12,99 BCV) se activan con tu código VIP de 6 dígitos en la Bóveda. Si todavía deseas obtener tu acceso VIP, puedes solicitarlo directo por WhatsApp y te lo compartimos enseguida.";
+          "Las Texturas Exclusivas se activan con un código VIP de 6 dígitos. La primera selección cuesta 13 € y las adicionales 10 €. El acceso dura 24 horas y los usuarios registrados pueden solicitar renovación gratuita por WhatsApp.";
       } else {
         const smartObj = cleoReply(message);
         if (smartObj.suggestedSize) setRecommendedSize(smartObj.suggestedSize);
         const smart = smartObj.text.replace(/\*\*/g, "");
-        reply = `${smart}${totalQty > 0 ? `\n\nVeo que ya llevas ${totalQty} unidad(es) en tu carrito ($${totalAmount.toFixed(2)} BCV).` : ""}`;
+        reply = `${smart}${totalQty > 0 ? `\n\nVeo que ya llevas ${totalQty} unidad(es) en tu carrito (${fmtEUR(totalAmount)}).` : ""}`;
       }
       setMessages((prev) => [...prev, { role: "assistant", text: reply }]);
     } finally {

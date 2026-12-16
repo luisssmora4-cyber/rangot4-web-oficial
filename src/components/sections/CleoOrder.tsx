@@ -1,3 +1,4 @@
+import { fmtEUR } from "@/lib/formatMoney";
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, FileDown, Minus, Palette, Plus, ShoppingBag, Sparkles, Trash2 } from "lucide-react";
@@ -15,6 +16,9 @@ import {
   formatDateShortVE,
   isBusinessDayISO,
   nextBusinessDayISO,
+  hasCapacity,
+  readPreviewReservations,
+  PREVIEW_RESERVATIONS_KEY,
 } from "@/components/site/ProductionCalendar";
 import { PdfSignatureWorkflow, type PdfWorkflowStage } from "@/components/site/PdfSignatureWorkflow";
 import { useCart } from "@/context/CartContext";
@@ -24,11 +28,11 @@ import {
   getProductColorConfig,
   MAX_ORDER_QTY,
 } from "@/data/catalog";
-import { waLink } from "@/data/site";
+import { waJuanLink } from "@/data/site";
 import { preloadOrderPdfImages, type OrderPdfData, type SignaturePayload } from "@/lib/orderPdf";
-import { saveSignedOrderToSheets } from "@/lib/sheetsApi";
+import { fetchCalendarSchedule, saveSignedOrderToSheets } from "@/lib/sheetsApi";
 import { useInView } from "@/hooks/useInView";
-import { useBcvRate } from "@/hooks/useBcvRate";
+import { canUseVercelApi } from "@/lib/sheetsApi";
 
 /** Motor inteligente de respuestas de C.L.E.O. (consumido globalmente por CleoFloating) */
 export function cleoReply(raw: string): { text: string; suggestedSize?: string; suggestColorPanel?: boolean } {
@@ -90,19 +94,11 @@ export function cleoReply(raw: string): { text: string; suggestedSize?: string; 
   }
 
   return {
-    text: "¡Con gusto te ayudo! Puedo calcular tu talla exacta si me pasas tu estatura y peso, guiarte con precios BCV, tonos permitidos o conectarte directo con Juan para cotizaciones grandes.",
+    text: "¡Con gusto te ayudo! Puedo calcular tu talla exacta si me pasas tu estatura y peso, guiarte con precios en euros, tonos permitidos o conectarte directo con Juan para cotizaciones grandes.",
   };
 }
 
-function fmtUSD(v: number) {
-  return `$${v.toFixed(2).replace(".", ",")} BCV`;
-}
 
-function fmtBs(usd: number, rate: number | null) {
-  return rate
-    ? `Bs. ${new Intl.NumberFormat("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(usd * rate)}`
-    : "Tasa BCV al confirmar";
-}
 
 /** 7 · Escenario Protagonista del Modelo Giratorio Lateralmente (SOLO a la izquierda, máximo énfasis)
  *  + Formulario Avanzado scrollable internamente a la derecha con facturación agrupada, paleta de sublimación,
@@ -110,7 +106,8 @@ function fmtBs(usd: number, rate: number | null) {
  *  generación PDF con montajes reales por ángulo + ThinkingOrb y firma digital. */
 export function CleoOrder() {
   const [ref, seen] = useInView<HTMLElement>(0.15);
-  const { value: bcvRate, updatedAt: bcvUpdatedAt } = useBcvRate();
+  const bcvRate = null;
+  const bcvUpdatedAt = null;
   const {
     items,
     groupedItems,
@@ -135,7 +132,8 @@ export function CleoOrder() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [manualModelCode, setManualModelCode] = useState(CATALOGO_MODELOS[0].code);
-  const [manualQty, setManualQty] = useState(1);
+  const [manualQtyInput, setManualQtyInput] = useState("0");
+  const manualQty = Number(manualQtyInput) || 0;
   const [selectedSizes, setSelectedSizes] = useState<string[]>(["L"]);
   const [colorPickerCode, setColorPickerCode] = useState<string | null>(null);
   const [customization, setCustomization] = useState<JacketCustomization>(INITIAL_CUSTOMIZATION);
@@ -165,43 +163,35 @@ export function CleoOrder() {
       ? groupedItems.map((g) => ({ code: g.code, name: g.name }))
       : [{ code: manualModelObj.code, name: manualModelObj.name }];
 
-  const estimatedTotal = totalAmount > 0 ? totalAmount : manualQty * manualModelObj.price;
+  const estimatedTotal = totalQty > 0 ? totalAmount : manualQty * manualModelObj.price;
   const orderQuantity = totalQty > 0 ? totalQty : manualQty;
-  const isLargeOrder = orderQuantity >= 100;
-  const minDelivery = addBusinessDaysISO(productionStart, isLargeOrder ? 15 : 10);
+  const isLargeOrder = false;
+  const minDelivery = addBusinessDaysISO(productionStart, 10);
 
   useEffect(() => {
     if (requestedDelivery < minDelivery) setRequestedDelivery(minDelivery);
   }, [minDelivery, requestedDelivery]);
 
   const buildOrderMessage = (folio: string) => {
-    const prendas =
-      groupedItems.length > 0
-        ? groupedItems
-            .map(
-              (g) =>
-                `• ${g.name} (${g.code}) — ${g.totalQty} uds [${g.entries.map((e) => `${e.size}×${e.qty}`).join(", ")}]`,
-            )
-            .join("\n")
-        : `• ${manualQty}× ${manualModelObj.name} (${manualModelObj.code}) · Tallas: ${selectedSizes.join(", ")}`;
+    const prendas = groupedItems.length > 0
+      ? groupedItems.map(g=>`- ${g.name} (${g.code})\n  ${g.totalQty} unidades. ${g.entries.map(e=>`${e.size}: ${e.qty}`).join(", ")}`).join("\n")
+      : `- ${manualModelObj.name} (${manualModelObj.code})\n  ${manualQty} unidades. Tallas: ${selectedSizes.join(", ")}`;
     return [
-      `Hola RangoT4, adjunto mi Ficha Oficial ${folio} firmada:`,
-      `Cliente (${clientKind}): ${customerName}${clientKind === "Empresa" && companyName ? ` · ${companyName}` : ""}`,
-      `Correo: ${email} | Tel: ${phone}`,
-      `Prendas:\n${prendas}`,
-      `Total est.: ${fmtUSD(estimatedTotal)}`,
-      `Equivalencia BCV referencial: ${fmtBs(estimatedTotal, bcvRate)}${bcvUpdatedAt ? ` · ${new Date(bcvUpdatedAt).toLocaleDateString("es-VE")}` : ""}`,
-      `Inicio de producción: ${formatDateShortVE(productionStart)}`,
-      `Entrega estimada: ${formatDateShortVE(requestedDelivery)}${isLargeOrder ? " · Lote corporativo en coordinación" : ""}`,
-      selectedTexture ? `Textura VIP: ${selectedTexture}` : "",
-      notes.trim() ? `Comentarios: ${notes.trim()}` : "",
-    ]
-      .filter(Boolean)
-      .join("\n");
+      "Hola Juan, comparto mi ficha técnica firmada.",
+      `*FICHA TÉCNICA*\n${folio}`,
+      `*CLIENTE*\n${customerName} - ${clientKind}${clientKind === "Empresa" && companyName ? `\n${companyName}` : ""}`,
+      `*CONTACTO*\nCorreo: ${email}\nTeléfono: ${phone}`,
+      `*PRENDAS*\n${prendas}`,
+      `*PAGO*\nTotal estimado: ${fmtEUR(estimatedTotal)}`,
+      `*PRODUCCIÓN*\nInicio: ${formatDateShortVE(productionStart)}\nEntrega estimada: ${formatDateShortVE(requestedDelivery)}`,
+      selectedTexture ? `*TEXTURA VIP*\n${selectedTexture}` : "",
+      notes.trim() ? `*COMENTARIOS*\n${notes.trim()}` : "",
+    ].filter(Boolean).join("\n\n");
   };
 
   const handleGeneratePdf = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (orderQuantity < 1) { setFormErr("Indica al menos una unidad para generar la ficha."); return; }
     if (!customerName.trim() || !email.trim() || !phone.trim()) {
       setFormErr("Completa tu nombre, correo y teléfono para compilar tu Ficha Oficial en PDF.");
       return;
@@ -220,7 +210,7 @@ export function CleoOrder() {
     }
     setFormErr("");
 
-    const folio = `R4-${String(Date.now()).slice(-6)}`;
+    const folio = `R4-${crypto.randomUUID().replace(/-/g,"").slice(0,12).toUpperCase()}`;
     const basePayload: OrderPdfData = {
       folio,
       clientKind,
@@ -274,29 +264,32 @@ export function CleoOrder() {
   };
 
   const handleSigned = (sig: SignaturePayload) => {
-    setPdfData((prev) => {
-      if (!prev) return prev;
-      const prendasResumen =
-        groupedItems.length > 0
-          ? groupedItems
-              .map((g) => `${g.name} (${g.code}) ×${g.totalQty} [${g.entries.map((e) => `${e.size}:${e.qty}`).join(",")}]`)
-              .join(" | ")
-          : `${prev.manualModelName} (${prev.manualModelCode}) ×${prev.manualQty} [${prev.selectedSizes.join(",")}]`;
-      void saveSignedOrderToSheets({
-        folio: prev.folio,
-        clientKind: prev.clientKind,
-        customerName: prev.customerName,
-        companyName: prev.companyName || "Particular",
-        phone: prev.phone,
-        email: prev.email,
-        totalQty: orderQuantity,
-        estimatedTotal: prev.estimatedTotal,
-        productionStart: prev.productionStart,
-        requestedDelivery: prev.requestedDelivery,
-        summary: `${prendasResumen} · Firma: ${sig.label}`,
-      });
-      return { ...prev, signature: sig };
+    setPdfData(prev => prev ? { ...prev, signature: sig } : prev);
+  };
+
+  const prepareOrder = async () => {
+    if (!pdfData?.signature) throw new Error("Firma la ficha antes de continuar.");
+    if (!canUseVercelApi()) {
+      const reservations = readPreviewReservations();
+      if (reservations.some(r => r.folio === pdfData.folio)) return;
+      if (!hasCapacity(pdfData.productionStart, reservations)) throw new Error("La fecha ya no tiene cupo. Elige otra fecha.");
+      localStorage.setItem(PREVIEW_RESERVATIONS_KEY, JSON.stringify([...reservations, {
+        folio: pdfData.folio, start: pdfData.productionStart, delivery: pdfData.requestedDelivery
+      }]));
+      window.dispatchEvent(new Event("r4:reservations"));
+      return;
+    }
+    const schedule = await fetchCalendarSchedule();
+    if (schedule?.source !== "google-sheets")
+      throw new Error("La agenda compartida aún no está conectada.");
+    const saved = await saveSignedOrderToSheets({
+      folio: pdfData.folio, clientKind: pdfData.clientKind, customerName: pdfData.customerName,
+      companyName: pdfData.companyName || "Particular", phone: pdfData.phone, email: pdfData.email,
+      totalQty: orderQuantity, estimatedTotal: pdfData.estimatedTotal,
+      productionStart: pdfData.productionStart, requestedDelivery: pdfData.requestedDelivery,
+      summary: buildOrderMessage(pdfData.folio),
     });
+    if (!saved) throw new Error("No se pudo reservar el cupo. Revisa la disponibilidad e inténtalo de nuevo.");
   };
 
   return (
@@ -367,8 +360,8 @@ export function CleoOrder() {
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 py-1.5 text-xs font-semibold text-white/85">
                   <ShoppingBag className="size-3.5 text-[#c5ff33]" />
                   {totalQty > 0
-                    ? `${totalQty.toLocaleString("es-VE")} ud(s) · ${fmtUSD(totalAmount)}`
-                    : `${manualQty} ud(s) · ${fmtUSD(estimatedTotal)}`}
+                    ? `${totalQty.toLocaleString("es-VE")} ud(s) · ${fmtEUR(totalAmount)}`
+                    : `${manualQty} ud(s) · ${fmtEUR(estimatedTotal)}`}
                 </span>
               </div>
             </div>
@@ -454,8 +447,8 @@ export function CleoOrder() {
                   <div className="mb-2.5 flex items-center justify-between">
                     <span className="text-xs font-bold text-[#c5ff33]">Facturación sincronizada del carrito</span>
                     <span className="text-right">
-                      <span className="block text-sm font-bold tabular-nums text-white">{fmtUSD(totalAmount)}</span>
-                      <span className="block text-[10px] text-white/55">{fmtBs(totalAmount, bcvRate)} · referencial</span>
+                      <span className="block text-sm font-bold tabular-nums text-white">{fmtEUR(totalAmount)}</span>
+                      <span className="block text-[10px] text-white/55">Moneda EUR</span>
                     </span>
                   </div>
                   <div className="space-y-2">
@@ -481,7 +474,7 @@ export function CleoOrder() {
                                 {group.name} <span className="text-white/45">({group.code})</span>
                               </p>
                               <p className="text-[11px] text-white/60">
-                                {group.totalQty.toLocaleString("es-VE")} uds · {fmtUSD(group.subtotal)} · {fmtBs(group.subtotal, bcvRate)}
+                                {group.totalQty.toLocaleString("es-VE")} uds · {fmtEUR(group.subtotal)}
                               </p>
                             </div>
                           </div>
@@ -503,6 +496,7 @@ export function CleoOrder() {
                               className="inline-flex items-center gap-1 rounded-full border border-white/14 bg-white/[0.06] px-2 py-0.5 text-[11px]"
                             >
                               <span className="font-bold text-[#c5ff33]">{entry.size}</span>
+                              {group.isTexture ? <span className="text-white/65">1 selección</span> : <>
                               <button
                                 type="button"
                                 onClick={() => updateQty(group.code, entry.size, -1)}
@@ -529,7 +523,7 @@ export function CleoOrder() {
                                 aria-label="Sumar"
                               >
                                 <Plus className="size-2.5" />
-                              </button>
+                              </button></>}
                             </div>
                           ))}
                         </div>
@@ -554,15 +548,17 @@ export function CleoOrder() {
                     </select>
                   </label>
                   <label className="block">
-                    <span className="mb-1 block text-xs font-medium text-white/70">Cantidad total (1 – 5.000 uds)</span>
+                    <span className="mb-1 block text-xs font-medium text-white/70">Cantidad total (hasta 5.000 uds)</span>
                     <input
-                      type="number"
-                      min={1}
-                      max={MAX_ORDER_QTY}
-                      value={manualQty}
-                      onChange={(e) =>
-                        setManualQty(Math.min(MAX_ORDER_QTY, Math.max(1, Number.parseInt(e.target.value, 10) || 1)))
-                      }
+                      type="text"
+                      inputMode="numeric"
+                      value={manualQtyInput}
+                      onFocus={e=>e.currentTarget.select()}
+                      onChange={e=>{
+                        const raw=e.target.value;
+                        if(raw===""){setManualQtyInput("");return;}
+                        if(/^\d+$/.test(raw)) setManualQtyInput(String(Math.min(MAX_ORDER_QTY,Number(raw))));
+                      }}
                       className="h-10 w-full rounded-xl border border-white/15 bg-[#121318] px-3 text-sm font-semibold tabular-nums text-white focus:border-[#c5ff33] focus:outline-none"
                     />
                   </label>
@@ -713,9 +709,9 @@ export function CleoOrder() {
               />
 
               {/* COMENTARIOS ADICIONALES / OPINIÓN EXTRA */}
-              <label className="block">
-                <span className="mb-1 block text-xs font-medium text-white/75">
-                  Comentarios adicionales de entrega o confección
+              <label className="block rounded-2xl border border-sky-400/30 bg-sky-400/[0.06] p-3.5">
+                <span className="mb-2 flex items-center gap-2 text-xs font-semibold text-sky-200">
+                  <Sparkles className="size-4"/> Comentarios adicionales de entrega o confección
                 </span>
                 <textarea
                   rows={2}
@@ -737,8 +733,8 @@ export function CleoOrder() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 bg-[#0a0b0f]/95 px-5 py-4 sm:justify-start sm:gap-7 sm:px-6">
               <div>
                 <span className="block text-[10.5px] uppercase tracking-[0.14em] text-white/45">Total estimado</span>
-                <span className="block text-xl font-bold tabular-nums text-white">{fmtUSD(estimatedTotal)}</span>
-                <span className="block text-[10px] text-white/55">{fmtBs(estimatedTotal, bcvRate)} · referencial</span>
+                <span className="block text-xl font-bold tabular-nums text-white">{fmtEUR(estimatedTotal)}</span>
+                <span className="block text-[10px] text-white/55">Moneda EUR</span>
               </div>
               <StarButton
                 type="submit"
@@ -760,9 +756,10 @@ export function CleoOrder() {
       <PdfSignatureWorkflow
         stage={pdfStage}
         data={pdfData}
-        whatsappHref={pdfData ? waLink(buildOrderMessage(pdfData.folio)) : waLink("Hola RangoT4")}
+        whatsappHref={pdfData ? waJuanLink(buildOrderMessage(pdfData.folio)) : waJuanLink("Hola Juan")}
         onStageChange={setPdfStage}
         onSigned={handleSigned}
+        onPrepare={prepareOrder}
         onClose={() => setPdfStage("closed")}
       />
     </section>

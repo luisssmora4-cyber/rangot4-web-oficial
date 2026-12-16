@@ -18,6 +18,7 @@ export interface CalendarSchedulePayload {
   busyDates: string[];
   blockedDates: string[];
   reasons: Record<string, string>;
+  reservations?: { start: string; delivery: string }[];
 }
 
 export async function fetchCalendarSchedule(): Promise<CalendarSchedulePayload | null> {
@@ -32,6 +33,7 @@ export async function fetchCalendarSchedule(): Promise<CalendarSchedulePayload |
       busyDates: Array.isArray(data.busyDates) ? data.busyDates : [],
       blockedDates: Array.isArray(data.blockedDates) ? data.blockedDates : [],
       reasons: data.reasons && typeof data.reasons === "object" ? data.reasons : {},
+      reservations: Array.isArray(data.reservations) ? data.reservations : undefined,
     };
   } catch {
     return null;

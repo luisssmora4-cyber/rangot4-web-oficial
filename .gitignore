@@ -3,3 +3,6 @@ dist
 .DS_Store
 *.log
 .env*
+
+# Originales de texturas, fuera del sitio público
+private-textures/

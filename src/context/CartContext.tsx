@@ -66,7 +66,6 @@ interface CartContextValue {
   totalQty: number;
   totalAmount: number;
   selectedTexture: string | null;
-  setSelectedTexture: (tex: string | null) => void;
   recommendedSize: string | null;
   setRecommendedSize: (size: string | null) => void;
   /** Tonos aprobados elegidos únicamente para la facturación/ficha del pedido actual (no altera la base interna) */
@@ -79,13 +78,13 @@ const CartContext = createContext<CartContextValue | null>(null);
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [cartOpen, setCartOpen] = useState(false);
-  const [selectedTexture, setSelectedTexture] = useState<string | null>(null);
   const [recommendedSize, setRecommendedSize] = useState<string | null>(null);
   const [colorOverrides, setColorOverrides] = useState<Record<string, ModelColorOverride>>({});
 
   const addItem = useCallback((incoming: CartItem, openDrawer = true) => {
     const safeIncomingQty = Math.min(MAX_ORDER_QTY, Math.max(1, Math.round(incoming.qty)));
     setItems((prev) => {
+      if(incoming.isTexture && prev.some(i=>i.isTexture && i.code===incoming.code)) return prev;
       const idx = prev.findIndex((i) => i.code === incoming.code && i.size === incoming.size);
       if (idx >= 0) {
         const next = [...prev];
@@ -102,7 +101,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       prev
         .map((it) =>
           it.code === code && it.size === size
-            ? { ...it, qty: Math.min(MAX_ORDER_QTY, it.qty + delta) }
+            ? { ...it, qty: it.isTexture ? 1 : Math.min(MAX_ORDER_QTY, it.qty + delta) }
             : it,
         )
         .filter((it) => it.qty > 0),
@@ -114,7 +113,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setItems((prev) =>
       clean <= 0
         ? prev.filter((it) => !(it.code === code && it.size === size))
-        : prev.map((it) => (it.code === code && it.size === size ? { ...it, qty: clean } : it)),
+        : prev.map((it) => (it.code === code && it.size === size ? { ...it, qty: it.isTexture ? 1 : clean } : it)),
     );
   }, []);
 
@@ -148,6 +147,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  const selectedTexture = useMemo(() => items.filter(i=>i.isTexture).map(i=>`${i.name} (${i.code})`).join(", ") || null,[items]);
   const groupedItems = useMemo(() => groupCartItems(items), [items]);
   const totalQty = useMemo(() => items.reduce((s, i) => s + i.qty, 0), [items]);
   const totalAmount = useMemo(() => items.reduce((s, i) => s + i.qty * i.price, 0), [items]);
@@ -167,7 +167,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
       totalQty,
       totalAmount,
       selectedTexture,
-      setSelectedTexture,
       recommendedSize,
       setRecommendedSize,
       colorOverrides,

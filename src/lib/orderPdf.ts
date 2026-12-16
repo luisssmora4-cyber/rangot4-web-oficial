@@ -1,3 +1,4 @@
+import { fmtEUR } from "@/lib/formatMoney";
 import { jsPDF } from "jspdf";
 import { groupCartItems, type CartItem, type ModelColorOverride } from "@/context/CartContext";
 import { getProductColorConfig } from "@/data/catalog";
@@ -51,9 +52,7 @@ export interface PdfImageBundle {
   customizationPreview?: string;
 }
 
-function fmtUSD(v: number) {
-  return `$${v.toFixed(2).replace(".", ",")} BCV`;
-}
+
 
 function safeAddImage(doc: jsPDF, dataUrl: string, x: number, y: number, w: number, h: number) {
   try {
@@ -239,7 +238,7 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
     ["Total de prendas:", `${totalUnits.toLocaleString("es-VE")} unidad(es)`],
     ["Inicio solicitado:", new Date(`${data.productionStart}T12:00:00`).toLocaleDateString("es-VE")],
     ["Entrega solicitada:", `${new Date(`${data.requestedDelivery}T12:00:00`).toLocaleDateString("es-VE")}${data.isLargeOrder ? " · En coordinación" : ""}`],
-    ["Tasa BCV:", data.bcvRate ? `${data.bcvRate.toLocaleString("es-VE")} Bs/$${data.bcvRateUpdatedAt ? ` · ${new Date(data.bcvRateUpdatedAt).toLocaleDateString("es-VE")}` : ""}` : "Se confirma al cotizar"],
+    ["Moneda:", "Euros (EUR)"],
   ];
 
   leftFields.forEach(([k, v], idx) => {
@@ -333,7 +332,7 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
 
     doc.setFont("helvetica", "bold");
     doc.text(String(m.totalQty), M + 142, y + 2);
-    doc.text(fmtUSD(m.subtotal), W - M - 2.5, y + 2, { align: "right" });
+    doc.text(fmtEUR(m.subtotal), W - M - 2.5, y + 2, { align: "right" });
 
     // Paleta de sublimación debajo del nombre (a la derecha de la foto)
     const cfg = getProductColorConfig(m.code);
@@ -375,14 +374,11 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8.7);
   doc.setTextColor(197, 255, 51);
-  doc.text(`TOTAL: ${fmtUSD(data.estimatedTotal)}`, W - M - 4, y + 3.5, { align: "right" });
+  doc.text(`TOTAL: ${fmtEUR(data.estimatedTotal)}`, W - M - 4, y + 3.5, { align: "right" });
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.5);
   doc.setTextColor(235, 245, 220);
-  const bcvTotal = data.bcvRate
-    ? `Equivalencia referencial: Bs. ${(data.estimatedTotal * data.bcvRate).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-    : "Equivalencia BCV al confirmar";
-  doc.text(bcvTotal, W - M - 4, y + 8.5, { align: "right" });
+
   if (data.texture) {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8);
@@ -634,6 +630,10 @@ export function buildOrderPdfDoc(data: OrderPdfData): jsPDF {
   return doc;
 }
 
+export function createOrderPdfBlob(data: OrderPdfData): Blob {
+  return buildOrderPdfDoc(data).output("blob");
+}
+
 export function createOrderPdfBlobUrl(data: OrderPdfData): string {
   const doc = buildOrderPdfDoc(data);
   const blob = doc.output("blob");
@@ -644,4 +644,48 @@ export function downloadOrderPdf(data: OrderPdfData) {
   const doc = buildOrderPdfDoc(data);
   const safeName = (data.customerName || "Cliente").replace(/[^a-zA-Z0-9_-]+/g, "_").slice(0, 26);
   doc.save(`Ficha_Pedido_RangoT4_${safeName}_${data.folio}.pdf`);
+}
+
+/** Añade el comprobante como última página de la ficha firmada. */
+export async function createOrderPdfWithReceipt(data:OrderPdfData,receipt:File):Promise<Blob> {
+  const dataUrl=await new Promise<string>((resolve,reject)=>{
+    const reader=new FileReader();
+    reader.onload=()=>resolve(String(reader.result));
+    reader.onerror=()=>reject(new Error("No se pudo leer el comprobante."));
+    reader.readAsDataURL(receipt);
+  });
+  let imageData=dataUrl;
+  if(receipt.type==="image/webp") {
+    imageData=await new Promise<string>((resolve,reject)=>{
+      const img=new Image();
+      img.onload=()=>{
+        const canvas=document.createElement("canvas");
+        const scale=Math.min(1,2600/Math.max(img.naturalWidth,img.naturalHeight));
+        canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+        canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+        const ctx=canvas.getContext("2d");
+        if(!ctx){reject(new Error("No se pudo preparar el comprobante."));return;}
+        ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.drawImage(img,0,0,canvas.width,canvas.height);
+        resolve(canvas.toDataURL("image/jpeg",0.96));
+      };
+      img.onerror=()=>reject(new Error("El comprobante no es una imagen válida."));
+      img.src=dataUrl;
+    });
+  }
+  const doc=buildOrderPdfDoc(data);
+  const format=imageData.startsWith("data:image/png")?"PNG":"JPEG";
+  const image=doc.getImageProperties(imageData);
+  if(!image.width || !image.height) throw new Error("No se pudo leer el tamaño del comprobante.");
+  doc.addPage("a4","portrait");
+  const w=doc.internal.pageSize.getWidth(),h=doc.internal.pageSize.getHeight();
+  doc.setFillColor(10,10,12);doc.rect(0,0,w,29,"F");
+  doc.setTextColor(197,255,51);doc.setFont("helvetica","bold");doc.setFontSize(15);
+  doc.text("RANGOT4 | Comprobante de pago",14,18);
+  const scale=Math.min((w-28)/image.width,(h-58)/image.height);
+  const iw=image.width*scale, ih=image.height*scale;
+  doc.addImage(imageData,format,(w-iw)/2,36+(h-58-ih)/2,iw,ih,undefined,"FAST");
+  doc.setTextColor(100,100,110);doc.setFont("helvetica","normal");doc.setFontSize(9);
+  doc.text(`Ficha ${data.folio} - Comprobante aportado por el cliente`,14,h-10);
+  return doc.output("blob");
 }

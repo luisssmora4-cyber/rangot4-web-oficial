@@ -748,24 +748,24 @@ export interface ExclusiveTextureProduct {
 }
 
 const TEXTURE_SPECS: { name: string; family: string; swatches: ColorSwatch[] }[] = [
-  { name: "Trama Carbono 01", family: "Hielo & Grafito", swatches: [{ name: "Plata Hielo", hex: "#cbd5e1", code: "TX-01A" }, { name: "Gris Medio", hex: "#64748b", code: "TX-01B" }, { name: "Carbón", hex: "#1e293b", code: "TX-01C" }] },
-  { name: "Geo Táctica 02", family: "Azul Profundo", swatches: [{ name: "Azul Rey", hex: "#1d4ed8", code: "TX-02A" }, { name: "Azul Marino", hex: "#0f2347", code: "TX-02B" }, { name: "Noche", hex: "#091326", code: "TX-02C" }] },
-  { name: "Malla Nocturna 03", family: "Petróleo Oscuro", swatches: [{ name: "Petróleo", hex: "#163547", code: "TX-03A" }, { name: "Pizarra", hex: "#0f1e29", code: "TX-03B" }, { name: "Negro", hex: "#090c10", code: "TX-03C" }] },
-  { name: "Camo Digital 04", family: "Arena Desierto", swatches: [{ name: "Arena", hex: "#c7b18a", code: "TX-04A" }, { name: "Coyote", hex: "#8e6f48", code: "TX-04B" }, { name: "Piedra", hex: "#574a3a", code: "TX-04C" }] },
-  { name: "Relieve Selva 05", family: "Duna & Topo", swatches: [{ name: "Arena Clara", hex: "#c8b89d", code: "TX-05A" }, { name: "Topo", hex: "#7d6e5d", code: "TX-05B" }, { name: "Tierra", hex: "#3d352c", code: "TX-05C" }] },
-  { name: "Acero Ripstop 06", family: "Oliva Grafito", swatches: [{ name: "Gris Oliva", hex: "#4d5348", code: "TX-06A" }, { name: "Grafito", hex: "#2c302b", code: "TX-06B" }, { name: "Obsidiana", hex: "#141614", code: "TX-06C" }] },
-  { name: "Selva Militar 07", family: "Verde Bosque", swatches: [{ name: "Bosque", hex: "#2d4c2b", code: "TX-07A" }, { name: "Musgo", hex: "#4d6b3f", code: "TX-07B" }, { name: "Carbón", hex: "#161f16", code: "TX-07C" }] },
-  { name: "Terracota Fuerte 08", family: "Óxido & Bronce", swatches: [{ name: "Terracota", hex: "#9a3412", code: "TX-08A" }, { name: "Cobre", hex: "#6b240c", code: "TX-08B" }, { name: "Ébano", hex: "#1c120d", code: "TX-08C" }] },
-  { name: "Naval Vector 09", family: "Azul Océano", swatches: [{ name: "Marino", hex: "#102854", code: "TX-09A" }, { name: "Cobalto", hex: "#1e40af", code: "TX-09B" }, { name: "Noche", hex: "#091329", code: "TX-09C" }] },
-  { name: "Escama Blindada 10", family: "Acero Oscuro", swatches: [{ name: "Acero", hex: "#374151", code: "TX-10A" }, { name: "Plomo", hex: "#1f2937", code: "TX-10B" }, { name: "Negro", hex: "#0d1117", code: "TX-10C" }] },
-  { name: "Ártico Prisma 11", family: "Gris Glaciar", swatches: [{ name: "Glaciar", hex: "#d1d5db", code: "TX-11A" }, { name: "Niebla", hex: "#9ca3af", code: "TX-11B" }, { name: "Grafito", hex: "#374151", code: "TX-11C" }] },
-  { name: "Ónix Fractal 12", family: "Carbón Stealth", swatches: [{ name: "Carbón", hex: "#1f2328", code: "TX-12A" }, { name: "Humo", hex: "#3c424a", code: "TX-12B" }, { name: "Negro Jet", hex: "#0b0c0e", code: "TX-12C" }] },
-  { name: "Comando Hex 13", family: "Selva Nocturna", swatches: [{ name: "Verde Oscuro", hex: "#1a3324", code: "TX-13A" }, { name: "Oliva", hex: "#3a543c", code: "TX-13B" }, { name: "Negro", hex: "#0e1410", code: "TX-13C" }] },
-  { name: "Rubí Táctico 14", family: "Rojo & Vinotinto", swatches: [{ name: "Carmesí", hex: "#991b1b", code: "TX-14A" }, { name: "Vinotinto", hex: "#58111a", code: "TX-14B" }, { name: "Negro", hex: "#140b0d", code: "TX-14C" }] },
-  { name: "Élite 2027 · 15", family: "Bronce & Grafito", swatches: [{ name: "Bronce", hex: "#7c5a32", code: "TX-15A" }, { name: "Grafito", hex: "#2f333a", code: "TX-15B" }, { name: "Obsidiana", hex: "#111216", code: "TX-15C" }] },
+  {"name": "Blanco glaciar", "family": "Blanco y gris", "swatches": [{"name": "Blanco", "hex": "#fcfcfc", "code": "TX-01A"}, {"name": "Plata", "hex": "#c0c0c0", "code": "TX-01B"}, {"name": "Gris", "hex": "#929292", "code": "TX-01C"}]},
+  {"name": "Azul eléctrico", "family": "Azul intenso", "swatches": [{"name": "Azul eléctrico", "hex": "#144cbd", "code": "TX-02A"}, {"name": "Azul rey", "hex": "#0c3ba7", "code": "TX-02B"}, {"name": "Azul oscuro", "hex": "#022673", "code": "TX-02C"}]},
+  {"name": "Azul petróleo oscuro", "family": "Azul petróleo", "swatches": [{"name": "Azul petróleo", "hex": "#152a3c", "code": "TX-03A"}, {"name": "Azul noche", "hex": "#0b1a2a", "code": "TX-03B"}, {"name": "Azul casi negro", "hex": "#08111c", "code": "TX-03C"}]},
+  {"name": "Arena pixelada", "family": "Arena y beige", "swatches": [{"name": "Arena clara", "hex": "#e2d4c9", "code": "TX-04A"}, {"name": "Beige", "hex": "#beaa93", "code": "TX-04B"}, {"name": "Topo", "hex": "#ad9784", "code": "TX-04C"}]},
+  {"name": "Dunas beige", "family": "Beige y arena", "swatches": [{"name": "Beige claro", "hex": "#d9c7b8", "code": "TX-05A"}, {"name": "Arena", "hex": "#c4b19b", "code": "TX-05B"}, {"name": "Topo", "hex": "#a99682", "code": "TX-05C"}]},
+  {"name": "Oliva grafito", "family": "Oliva oscuro", "swatches": [{"name": "Oliva", "hex": "#535649", "code": "TX-06A"}, {"name": "Oliva grisáceo", "hex": "#404436", "code": "TX-06B"}, {"name": "Grafito oliva", "hex": "#24261c", "code": "TX-06C"}]},
+  {"name": "Verde bosque", "family": "Verde bosque", "swatches": [{"name": "Verde bosque", "hex": "#3d533c", "code": "TX-07A"}, {"name": "Verde musgo", "hex": "#233822", "code": "TX-07B"}, {"name": "Verde profundo", "hex": "#14231a", "code": "TX-07C"}]},
+  {"name": "Cobre quemado", "family": "Cobre y marrón", "swatches": [{"name": "Cobre quemado", "hex": "#7c3201", "code": "TX-08A"}, {"name": "Marrón cobre", "hex": "#642802", "code": "TX-08B"}, {"name": "Marrón oscuro", "hex": "#451b01", "code": "TX-08C"}]},
+  {"name": "Negro carbón", "family": "Negro y gris", "swatches": [{"name": "Carbón", "hex": "#181818", "code": "TX-09A"}, {"name": "Negro suave", "hex": "#0f0f0f", "code": "TX-09B"}, {"name": "Negro", "hex": "#000000", "code": "TX-09C"}]},
+  {"name": "Azul marino", "family": "Azul marino", "swatches": [{"name": "Azul marino", "hex": "#0e2649", "code": "TX-10A"}, {"name": "Azul noche", "hex": "#091c3a", "code": "TX-10B"}, {"name": "Azul profundo", "hex": "#061529", "code": "TX-10C"}]},
+  {"name": "Rojo carmesí", "family": "Rojo y granate", "swatches": [{"name": "Rojo carmesí", "hex": "#a80110", "code": "TX-11A"}, {"name": "Rojo oscuro", "hex": "#75020b", "code": "TX-11B"}, {"name": "Granate", "hex": "#3d0002", "code": "TX-11C"}]},
+  {"name": "Marrón oscuro", "family": "Marrón y negro", "swatches": [{"name": "Marrón oscuro", "hex": "#251812", "code": "TX-12A"}, {"name": "Café", "hex": "#1b110c", "code": "TX-12B"}, {"name": "Marrón negruzco", "hex": "#120c07", "code": "TX-12C"}]},
+  {"name": "Blanco nieve", "family": "Blanco y gris claro", "swatches": [{"name": "Blanco", "hex": "#ffffff", "code": "TX-13A"}, {"name": "Blanco humo", "hex": "#ebebeb", "code": "TX-13B"}, {"name": "Gris claro", "hex": "#dbdbdb", "code": "TX-13C"}]},
+  {"name": "Verde profundo", "family": "Verde oscuro", "swatches": [{"name": "Verde oscuro", "hex": "#15231d", "code": "TX-14A"}, {"name": "Verde pino", "hex": "#0e1b16", "code": "TX-14B"}, {"name": "Verde casi negro", "hex": "#09120f", "code": "TX-14C"}]},
+  {"name": "Negro azulado", "family": "Negro y azul grisáceo", "swatches": [{"name": "Azul grafito", "hex": "#171b23", "code": "TX-15A"}, {"name": "Grafito oscuro", "hex": "#0c0e13", "code": "TX-15B"}, {"name": "Negro", "hex": "#010101", "code": "TX-15C"}]},
 ];
 
-/** 15 Texturas Exclusivas VIP con precio fijo $12,99 */
+/** 15 vistas previas de Texturas Exclusivas VIP */
 export const TEXTURAS_EXCLUSIVAS: ExclusiveTextureProduct[] = TEXTURE_SPECS.map((spec, i) => {
   const num = String(i + 1).padStart(2, "0");
   return {
@@ -773,16 +773,13 @@ export const TEXTURAS_EXCLUSIVAS: ExclusiveTextureProduct[] = TEXTURE_SPECS.map(
     code: `R4-TX-${num}`,
     name: spec.name,
     description: "Textura VIP de sublimación 4K exclusiva RangoT4.",
-    price: 12.99,
+    price: 13,
     rating: 5.0,
     src: asset(`images/texturas/tex_${num}.webp`),
     colorFamily: spec.family,
     basePalette: spec.swatches,
     allowedTones: [
       { id: "original", label: `${spec.name} (Original VIP)`, swatches: spec.swatches },
-      { id: "nocturno", label: "Variante Oscura Stealth", swatches: PALETTE_DARK.base },
-      { id: "selva", label: "Variante Verde Selva", swatches: PALETTE_GREEN.base },
-      { id: "naval", label: "Variante Azul Naval", swatches: PALETTE_BLUE.base },
     ],
   };
 });

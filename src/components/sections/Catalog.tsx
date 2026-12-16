@@ -1,3 +1,4 @@
+import { fmtEUR } from "@/lib/formatMoney";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
@@ -72,23 +73,23 @@ function AnimatedPrice({ value, start, compareAt }: { value: number; start: bool
   return (
     <div
       className="flex origin-right cursor-default flex-col items-end leading-none transition-transform duration-200 ease-out hover:scale-[1.09]"
-      title="Precio unitario a tasa BCV"
+      title="Precio unitario en euros"
     >
       {compareAt && (
         <span className="mb-0.5 text-[10px] font-semibold text-neutral-400 line-through tabular-nums sm:text-[11px]">
-          ${compareAt.toFixed(2).replace(".", ",")}
+          {fmtEUR(compareAt)}
         </span>
       )}
       <div className="inline-flex items-baseline font-bold tracking-tight text-neutral-950">
         {!compareAt && (
           <span className="mr-1 hidden text-[10px] font-medium tracking-tight text-neutral-400 sm:inline">Precio</span>
         )}
-        <span className="text-[16px] leading-none tabular-nums sm:text-[21px]">${adjWhole}</span>
+        <span className="text-[16px] leading-none tabular-nums sm:text-[21px]">€{adjWhole.toLocaleString("de-DE")}</span>
         {!(compareAt && adjCents === 0) && (
           <span className="text-[10px] font-semibold tabular-nums sm:text-xs">,{String(adjCents).padStart(2, "0")}</span>
         )}
         <span className="ml-1 rounded bg-neutral-950 px-1 py-[1.5px] text-[8px] font-bold uppercase tracking-wider text-[#c5ff33] sm:text-[9px]">
-          BCV
+          EUR
         </span>
       </div>
     </div>
@@ -433,14 +434,16 @@ function A1WinSneakerCard({
   open,
   onOpen,
   onClose,
+  variantIndex,
 }: {
+  variantIndex: number;
   seen: boolean;
   open: boolean;
   onOpen: () => void;
   onClose: () => void;
 }) {
   const { addItem } = useCart();
-  const variants = CALZADO_A1WIN.variants;
+  const variants = [CALZADO_A1WIN.variants[variantIndex]];
   const [colorIdx, setColorIdx] = useState(0);
   const [size, setSize] = useState("41");
   const [qty, setQty] = useState(1);
@@ -1003,7 +1006,7 @@ export function Catalog() {
             <div className="flex flex-wrap items-baseline gap-2.5">
               <h3 className="text-lg font-bold tracking-tight text-neutral-950 sm:text-2xl">Chaquetas</h3>
               <span className="text-xs font-medium text-neutral-500">
-                10 destacadas · $69,99 BCV
+                10 destacadas · 69,99 €
               </span>
             </div>
 
@@ -1080,14 +1083,14 @@ export function Catalog() {
         </div>
 
         {/* =====================================================================
-            FILA 2 · CALZADOS (A1WIN Pro $55 BCV)
+            FILA 2 · CALZADOS (A1WIN Pro 55 €)
            ===================================================================== */}
         <div className="mt-8 border-t border-black/10 pt-7 sm:mt-11 sm:pt-9">
           <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 sm:mb-4">
             <div className="flex flex-wrap items-baseline gap-2.5">
               <h3 className="text-lg font-bold tracking-tight text-neutral-950 sm:text-2xl">Calzados</h3>
               <span className="text-xs font-medium text-neutral-500">
-                Línea A1WIN Pro · Oferta $55 BCV
+                Línea A1WIN Pro · Oferta 55 €
               </span>
             </div>
 
@@ -1104,15 +1107,17 @@ export function Catalog() {
             </button>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5">
-            <div className="mx-auto w-[78%] sm:mx-0 sm:w-full">
-              <A1WinSneakerCard
-                seen={seen}
-                open={openId === CALZADO_A1WIN.id}
-                onOpen={() => setOpenId(CALZADO_A1WIN.id)}
-                onClose={() => setOpenId((cur) => (cur === CALZADO_A1WIN.id ? null : cur))}
-              />
-            </div>
+          <div className="grid grid-cols-3 gap-2 sm:gap-4 lg:gap-5">
+            {CALZADO_A1WIN.variants.map((variant, index) => (
+              <div key={variant.id} className="min-w-0">
+                <A1WinSneakerCard variantIndex={index} seen={seen}
+                  open={openId === variant.code}
+                  onOpen={() => setOpenId(variant.code)}
+                  onClose={() => setOpenId((cur) => (cur === variant.code ? null : cur))}
+                />
+                <p className="mt-2 text-center text-[10px] font-semibold text-neutral-700 sm:text-sm">{variant.shortLabel}</p>
+              </div>
+            ))}
           </div>
         </div>
       </div>
@@ -1259,7 +1264,7 @@ export function Catalog() {
                       })}
                       {jacketSub === "cortaviento" && (
                         <span className="ml-auto hidden text-[11px] font-medium text-neutral-500 md:inline">
-                          Ordenado por gama: Oscuros → Azules → Verdes → Claros y Fuertes · Precios a tasa BCV
+                          Ordenado por gama: Oscuros → Azules → Verdes → Claros y Fuertes · Precios en euros
                         </span>
                       )}
                     </div>
@@ -1293,20 +1298,24 @@ export function Catalog() {
                   {mainCat === "calzados" && (
                     <div className="mb-6">
                       <span className="inline-flex items-center gap-2 rounded-full border border-black/10 bg-white px-4 py-1.5 text-xs font-semibold text-neutral-800">
-                        Línea A1WIN · 3 combinaciones oficiales en la misma cápsula · Oferta $55 BCV (antes $69,99)
+                        Línea A1WIN · 3 combinaciones oficiales · Oferta 55 € (antes 69,99 €)
                       </span>
                     </div>
                   )}
 
                   {/* Grid completo: 4 columnas en PC, 2 columnas en teléfono */}
                   {mainCat === "calzados" ? (
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5">
-                      <A1WinSneakerCard
-                        seen
-                        open={modalOpenId === CALZADO_A1WIN.id}
-                        onOpen={() => setModalOpenId(CALZADO_A1WIN.id)}
-                        onClose={() => setModalOpenId((cur) => (cur === CALZADO_A1WIN.id ? null : cur))}
-                      />
+                    <div className="grid grid-cols-3 gap-2 sm:gap-4 lg:gap-5">
+                      {CALZADO_A1WIN.variants.map((variant, index) => (
+                        <div key={variant.id} className="min-w-0">
+                          <A1WinSneakerCard variantIndex={index} seen
+                            open={modalOpenId === variant.code}
+                            onOpen={() => setModalOpenId(variant.code)}
+                            onClose={() => setModalOpenId((cur) => (cur === variant.code ? null : cur))}
+                          />
+                          <p className="mt-2 text-center text-[10px] font-semibold text-neutral-700 sm:text-sm">{variant.shortLabel}</p>
+                        </div>
+                      ))}
                     </div>
                   ) : (
                     <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 lg:gap-5">

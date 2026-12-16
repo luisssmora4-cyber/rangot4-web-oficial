@@ -82,7 +82,7 @@ export default async function handler(req, res) {
         if (!response.ok || !payload?.ok) {
           throw new Error("SHEETS_CALENDAR_UNAVAILABLE");
         }
-        res.setHeader("Cache-Control", "s-maxage=60, stale-while-revalidate=120");
+        res.setHeader("Cache-Control", "no-store");
         return res.status(200).json({
           ok: true,
           source: "google-sheets",
@@ -90,6 +90,7 @@ export default async function handler(req, res) {
           blockedDates: Array.isArray(payload.blockedDates) ? payload.blockedDates.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(String(d))) : [],
           reasons: payload.reasons && typeof payload.reasons === "object" ? payload.reasons : {},
           updatedAt: payload.updatedAt || null,
+          ...(Array.isArray(payload.reservations) ? { reservations: payload.reservations.filter(r => /^\d{4}-\d{2}-\d{2}$/.test(String(r.start)) && /^\d{4}-\d{2}-\d{2}$/.test(String(r.delivery))).map(r => ({start:r.start, delivery:r.delivery})) } : {}),
         });
       } catch {
         res.setHeader("Cache-Control", "no-store");
@@ -168,7 +169,7 @@ export default async function handler(req, res) {
       companyName: cleanStr(rawBody.companyName, 120) || "Particular",
       phone: cleanStr(rawBody.phone, 40),
       email: cleanStr(rawBody.email, 120),
-      totalQty: Math.max(1, Math.min(50000, Number(rawBody.totalQty) || 1)),
+      totalQty: Math.max(1, Math.min(5000, Number(rawBody.totalQty) || 1)),
       estimatedTotal: Math.max(0, Number(rawBody.estimatedTotal) || 0),
       productionStart: cleanStr(rawBody.productionStart, 20),
       requestedDelivery: cleanStr(rawBody.requestedDelivery, 20),

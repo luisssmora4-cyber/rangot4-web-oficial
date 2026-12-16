@@ -1,7 +1,9 @@
+import { fmtEUR } from "@/lib/formatMoney";
+import { OrderPaymentPanel } from "@/components/site/OrderPaymentPanel";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, Download, Eraser, FileText, ImagePlus, MessageCircle, PenLine, Type, X } from "lucide-react";
+import { Check, Download, Eraser, FileText, ImagePlus, PenLine, Type, X } from "lucide-react";
 import { ThinkingOrb } from "@/components/ui/thinking-orbs";
 import { StarButton } from "@/components/ui/star-button";
 import { groupCartItems } from "@/context/CartContext";
@@ -23,6 +25,7 @@ interface Props {
   onStageChange: (stage: PdfWorkflowStage) => void;
   onSigned: (sig: SignaturePayload) => void;
   onClose: () => void;
+  onPrepare: () => Promise<void>;
 }
 
 /** Convierte texto mecanografiado en una firma caligráfica limpia en PNG DataURL */
@@ -50,7 +53,7 @@ function renderTypedSignatureToPng(text: string): string {
 }
 
 /** Flujo completo de generación PDF + ThinkingOrb a pantalla completa + Visor en página + Pad de firma obligatorio antes de descargar */
-export function PdfSignatureWorkflow({ stage, data, whatsappHref, onStageChange, onSigned, onClose }: Props) {
+export function PdfSignatureWorkflow({ stage, data, whatsappHref, onStageChange, onSigned, onClose, onPrepare }: Props) {
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
   const [sigTab, setSigTab] = useState<"draw" | "type" | "upload">("draw");
   const [typedName, setTypedName] = useState("");
@@ -353,7 +356,7 @@ export function PdfSignatureWorkflow({ stage, data, whatsappHref, onStageChange,
                                 </div>
                                 <div className="text-right">
                                   <span className="block text-sm font-bold tabular-nums text-neutral-950">
-                                    ${g.subtotal.toFixed(2).replace(".", ",")} BCV
+                                    {fmtEUR(g.subtotal)}
                                   </span>
                                   <span className="text-[10.5px] text-neutral-500">{g.totalQty} uds</span>
                                 </div>
@@ -400,17 +403,9 @@ export function PdfSignatureWorkflow({ stage, data, whatsappHref, onStageChange,
                       </span>
                       <div className="text-right">
                         <span className="block text-base font-bold tabular-nums text-[#c5ff33]">
-                          ${data.estimatedTotal.toFixed(2).replace(".", ",")} BCV
+                          {fmtEUR(data.estimatedTotal)}
                         </span>
-                        {data.bcvRate && (
-                          <span className="block text-[10px] text-white/65">
-                            Equivalencia referencial: Bs.{" "}
-                            {(data.estimatedTotal * data.bcvRate).toLocaleString("es-VE", {
-                              minimumFractionDigits: 2,
-                              maximumFractionDigits: 2,
-                            })}
-                          </span>
-                        )}
+
                       </div>
                     </div>
                   </div>
@@ -567,6 +562,7 @@ export function PdfSignatureWorkflow({ stage, data, whatsappHref, onStageChange,
                   </div>
                 </div>
               </div>
+              {isSigned && <OrderPaymentPanel key={data.folio} data={data} whatsappHref={whatsappHref} onPrepare={onPrepare} />}
             </div>
 
             {/* Barra de acciones inferior */}
@@ -597,15 +593,6 @@ export function PdfSignatureWorkflow({ stage, data, whatsappHref, onStageChange,
                     Cambiar firma
                   </button>
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <a
-                      href={whatsappHref}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex h-11 items-center gap-2 rounded-full border border-white/20 bg-white/[0.06] px-4 text-xs font-semibold text-white transition hover:border-[#c5ff33] hover:text-[#c5ff33]"
-                    >
-                      <MessageCircle className="size-4" />
-                      <span>Enviar por WhatsApp</span>
-                    </a>
                     <StarButton
                       onClick={() => downloadOrderPdf(data)}
                       glowAura

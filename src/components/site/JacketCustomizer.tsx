@@ -155,12 +155,12 @@ export function JacketCustomizer({ value, onChange, onZoneFocus }: Props) {
               onClick={() => selectZone(z.id)}
               className={`relative flex items-center justify-center gap-1 rounded-xl border px-1.5 py-2 text-[10.5px] font-semibold transition ${
                 active
-                  ? "border-[#c5ff33] bg-[#c5ff33]/15 text-[#c5ff33]"
+                  ? "border-sky-400 bg-sky-500/20 text-sky-200"
                   : "border-white/12 bg-black/45 text-white/70 hover:border-white/30 hover:text-white"
               }`}
             >
               <span className="truncate">{z.short}</span>
-              {filled && <span className="size-1.5 shrink-0 rounded-full bg-[#c5ff33]" />}
+              {filled && <span className="size-1.5 shrink-0 rounded-full bg-sky-400" />}
             </button>
           );
         })}

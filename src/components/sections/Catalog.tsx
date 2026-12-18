@@ -971,7 +971,7 @@ export function Catalog() {
               }}
               className="inline-flex h-10 items-center gap-1.5 rounded-full bg-neutral-950 px-4 text-xs font-bold text-[#c5ff33] shadow-sm transition hover:bg-neutral-800"
             >
-              <span>Ver catálogo completo</span>
+              <span>Ver completo</span>
               <ArrowRight className="size-3.5" />
             </button>
             <button
@@ -1005,9 +1005,6 @@ export function Catalog() {
           <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2 sm:mb-4">
             <div className="flex flex-wrap items-baseline gap-2.5">
               <h3 className="text-lg font-bold tracking-tight text-neutral-950 sm:text-2xl">Chaquetas</h3>
-              <span className="text-xs font-medium text-neutral-500">
-                10 destacadas · 69,99 €
-              </span>
             </div>
 
             <div onClick={(e) => e.stopPropagation()} className="flex items-center gap-2 sm:gap-3">

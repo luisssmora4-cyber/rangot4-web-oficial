@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { MAX_ORDER_QTY, type ColorSwatch } from "@/data/catalog";
 
 export interface CartItem {
@@ -26,6 +26,31 @@ export interface ModelColorOverride {
   toneId: string;
   label: string;
   swatches: ColorSwatch[];
+}
+
+const CART_STORAGE_KEY = "r4-cart-v1";
+
+function parseStoredCart(raw: string | null): CartItem[] {
+  if (!raw) return [];
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is CartItem =>
+      !!item && typeof item.code === "string" && typeof item.name === "string" &&
+      typeof item.image === "string" && typeof item.size === "string" &&
+      Number.isFinite(item.qty) && Number.isFinite(item.price) && item.qty > 0 && item.price >= 0,
+    ).map((item) => ({ ...item, qty: Math.min(MAX_ORDER_QTY, Math.max(1, Math.round(item.qty))) }));
+  } catch {
+    return [];
+  }
+}
+
+function readStoredCart(): CartItem[] {
+  try {
+    return typeof window === "undefined" ? [] : parseStoredCart(window.localStorage.getItem(CART_STORAGE_KEY));
+  } catch {
+    return [];
+  }
 }
 
 export function groupCartItems(items: CartItem[]): GroupedCartModel[] {
@@ -76,10 +101,33 @@ interface CartContextValue {
 const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>([]);
+  const [items, setItems] = useState<CartItem[]>(readStoredCart);
   const [cartOpen, setCartOpen] = useState(false);
   const [recommendedSize, setRecommendedSize] = useState<string | null>(null);
   const [colorOverrides, setColorOverrides] = useState<Record<string, ModelColorOverride>>({});
+
+  // Persiste el carrito para que las selecciones de la bóveda, abierta en otra pestaña,
+  // también aparezcan en el carrito principal del mismo navegador.
+  useEffect(() => {
+    try {
+      const snapshot = JSON.stringify(items);
+      if (window.localStorage.getItem(CART_STORAGE_KEY) !== snapshot) {
+        window.localStorage.setItem(CART_STORAGE_KEY, snapshot);
+      }
+    } catch {
+      // El carrito sigue funcionando en esta pestaña si el navegador bloquea el almacenamiento.
+    }
+  }, [items]);
+
+  useEffect(() => {
+    const syncFromOtherTab = (event: StorageEvent) => {
+      if (event.key !== CART_STORAGE_KEY) return;
+      const incoming = parseStoredCart(event.newValue);
+      setItems((current) => JSON.stringify(current) === JSON.stringify(incoming) ? current : incoming);
+    };
+    window.addEventListener("storage", syncFromOtherTab);
+    return () => window.removeEventListener("storage", syncFromOtherTab);
+  }, []);
 
   const addItem = useCallback((incoming: CartItem, openDrawer = true) => {
     const safeIncomingQty = Math.min(MAX_ORDER_QTY, Math.max(1, Math.round(incoming.qty)));

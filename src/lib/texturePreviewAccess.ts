@@ -1,5 +1,6 @@
 /** Simulación local de acceso. La autorización real requiere identidad y pagos verificados en servidor. */
 const KEY="r4-texture-preview-access-v1";
+const PREVIEW_CODE="402718";
 export type TextureAccessKind="initial"|"extra"|"renew";
 export interface TextureAccess {
   email:string;
@@ -37,18 +38,23 @@ export function issuePreviewCode(email:string,kind:TextureAccessKind):string {
 export function isPreviewCodeValid(code:string):boolean {
   const current=readTextureAccess();
   // Compatibilidad con el código que ya usaba la bóveda pública.
-  if(!import.meta.env.DEV) return code==="402718";
+  if(!import.meta.env.DEV) return code===PREVIEW_CODE;
+  if(code===PREVIEW_CODE && current.expiresAt<=Date.now()) return true;
   if(current.issued && current.issued.code===code && current.issued.expiresAt>Date.now()) return true;
   return !!import.meta.env.VITE_TEXTURE_PREVIEW_CODE && code===import.meta.env.VITE_TEXTURE_PREVIEW_CODE && !current.expiresAt;
 }
 export function redeemPreviewCode(code:string):boolean {
   const current=readTextureAccess(), issued=current.issued;
   if(!import.meta.env.DEV) {
-    if(code!=="402718") return false;
+    if(code!==PREVIEW_CODE) return false;
     const expired=current.expiresAt<=Date.now();
     writeTextureAccess({...current,email:current.email||"cliente",
       expiresAt:expired?Date.now()+24*60*60*1000:current.expiresAt,
       credits:expired && current.purchased.length>0 ? current.credits : Math.max(1,current.credits)});
+    return true;
+  }
+  if(code===PREVIEW_CODE && current.expiresAt<=Date.now()) {
+    writeTextureAccess({...current,email:current.email||"preview@rangot4.local",expiresAt:Date.now()+24*60*60*1000,credits:Math.max(1,current.credits),purchased:current.purchased||[]});
     return true;
   }
   if(!isPreviewCodeValid(code)) return false;

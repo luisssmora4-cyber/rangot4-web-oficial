@@ -5,7 +5,7 @@ import { GlowButton } from "@/components/ui/glow-button";
 import { openClubPopup } from "@/components/site/ClubPopup";
 import { Typed, mdSegs } from "@/components/site/Typed";
 import { RANGOT4_LOGO_PATH, RANGOT4_LOGO_VIEWBOX } from "@/data/rangot4LogoPath";
-import { SITE, waBigOrderLink, waLink } from "@/data/site";
+import { SITE, TEXTURES_PAGE_PATH, waBigOrderLink, waLink } from "@/data/site";
 import { useInView, useVisible } from "@/hooks/useInView";
 
 const NEON: [string, string] = ["#c5ff33", "#39ff14"];
@@ -78,7 +78,6 @@ export function Footer() {
                   ["Sobre nosotros", "nosotros"],
                   ["Lo nuevo", "nuevo"],
                   ["Modelos", "modelos"],
-                  ["Texturas", "texturas"],
                   ["Pedido", "cleo"],
                   ["Clientes", "clientes"],
                 ].map(([lbl, id]) => (
@@ -134,13 +133,14 @@ export function Footer() {
             <div>
               <h3 className="text-[11px] font-semibold uppercase tracking-[0.24em] text-white/40">Acceso privado</h3>
               <p className="mt-3 text-[13.5px] text-white/70">Bóveda de texturas exclusivas para clientes</p>
-              <button
-                type="button"
-                onClick={() => scrollTo("texturas")}
+              <a
+                href={TEXTURES_PAGE_PATH}
+                target="_blank"
+                rel="noreferrer"
                 className="mt-3.5 inline-flex items-center gap-2 rounded-full border border-[#c5ff33]/45 bg-[#c5ff33]/10 px-4 py-2 text-xs font-semibold text-[#c5ff33] backdrop-blur transition hover:bg-[#c5ff33] hover:text-black"
               >
                 Ingresar código →
-              </button>
+              </a>
             </div>
           </div>
         </div>

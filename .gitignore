@@ -6,3 +6,4 @@ dist
 
 # Originales de texturas, fuera del sitio público
 private-textures/
+.vercel

@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Menu, Navigation, ShoppingCart, Sparkles, X } from "lucide-react";
+import { Layers, Menu, Navigation, ShoppingCart, X } from "lucide-react";
 import { useCart } from "@/context/CartContext";
-import { SITE } from "@/data/site";
-import { openClubPopup } from "@/components/site/ClubPopup";
+import { SITE, TEXTURES_PAGE_PATH } from "@/data/site";
 
 type Tone = "dark" | "light";
 
@@ -12,7 +11,6 @@ const ITEMS = [
   { label: "Sobre nosotros", href: "#nosotros", id: "nosotros" },
   { label: "Lo nuevo", href: "#nuevo", id: "nuevo" },
   { label: "Modelos", href: "#modelos", id: "modelos" },
-  { label: "Texturas", href: "#texturas", id: "texturas" },
   { label: "Pedido", href: "#cleo", id: "cleo" },
   { label: "Clientes", href: "#clientes", id: "clientes" },
   { label: "Contacto", href: "#contacto", id: "contacto" },
@@ -178,14 +176,15 @@ export function SiteNav() {
           </button>
         </nav>
 
-        <button
-          type="button"
-          onClick={openClubPopup}
-          aria-label="Abrir registro del Club RangoT4"
+        <a
+          href={TEXTURES_PAGE_PATH}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Abrir Texturas personalizadas"
           className="pointer-events-auto flex h-10 items-center gap-1.5 rounded-full border border-[#c5ff33]/60 bg-black/85 px-3 text-xs font-bold text-[#c5ff33] backdrop-blur-xl transition hover:bg-[#c5ff33] hover:text-black sm:h-12 sm:px-4"
         >
-          <Sparkles className="size-4" /> Club
-        </button>
+          <Layers className="size-4" /> Texturas
+        </a>
 
         {/* Botón flotante del carrito (siempre accesible cuando hay prendas o en la barra) */}
         <AnimatePresence>

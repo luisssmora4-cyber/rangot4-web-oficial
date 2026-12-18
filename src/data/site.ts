@@ -12,18 +12,29 @@ export const SITE = {
   },
 };
 
+export const TEXTURES_PAGE_PATH = "/texturas-exclusivas";
+
 export const waLink = (msg: string) => `https://wa.me/${SITE.whatsapp}?text=${encodeURIComponent(msg)}`;
 export const waJuanLink = (msg:string) => `https://wa.me/${SITE.whatsappJuan}?text=${encodeURIComponent(msg)}`;
 export function textureRequestLink(kind: "initial" | "extra" | "renew" = "initial") {
   const p = SITE.payment;
-  const payment = p.bank && p.phone && p.id
-    ? `Pago móvil RangoT4: banco ${p.bank}, teléfono ${p.phone}, cédula/RIF ${p.id}.`
-    : "Por favor, compárteme los datos de pago móvil.";
+  const paymentDetails = p.bank && p.phone && p.id
+    ? `Banco: ${p.bank}\nTeléfono: ${p.phone}\nCédula/RIF: ${p.id}`
+    : "Escríbeme para enviarte los datos de pago móvil.";
   return `https://wa.me/${SITE.whatsappJuan}?text=${encodeURIComponent([
-    kind === "renew" ? "Hola Juan, soy un usuario registrado y solicito renovar mi acceso VIP." : "Hola Juan, quiero solicitar el código VIP de Texturas Exclusivas.",
-    kind === "renew" ? "Renovación sin costo. Solicito acceso en un plazo de 30 minutos." : `Monto a pagar: ${kind === "extra" ? "10" : "13"} €.`,
-    ...(kind === "renew" ? [] : [payment]),
-    "Enviaré la captura del pago."
+    kind === "renew"
+      ? "Hola Juan. Soy cliente registrado y quiero renovar mi acceso VIP a Texturas Exclusivas."
+      : "Hola Juan. Quiero solicitar mi código VIP para Texturas Exclusivas de RangoT4.",
+    "",
+    "*Para ti, cliente*",
+    ...(kind === "renew"
+      ? ["La renovación no tiene costo. Por favor, confírmame el acceso."]
+      : [
+          `Monto a pagar: ${kind === "extra" ? "10" : "13"} €.`,
+          "Pago móvil RangoT4:",
+          paymentDetails,
+          "Cuando realice el pago, te enviaré el comprobante por aquí.",
+        ]),
   ].join("\n"))}`;
 }
 

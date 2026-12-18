@@ -1,9 +1,10 @@
 import { fmtEUR } from "@/lib/formatMoney";
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUp, MessageCircle, Sparkles, X } from "lucide-react";
 import { cleoReply } from "@/components/sections/CleoOrder";
 import { CleoDotOrb } from "@/components/site/CleoDotOrb";
+import { openClubPopup } from "@/components/site/ClubPopup";
 import { useCart } from "@/context/CartContext";
 import { waBigOrderLink } from "@/data/site";
 import { getApiUrl } from "@/lib/apiBase";
@@ -15,6 +16,37 @@ interface SectionHint {
   title: string;
   bubble: string;
   suggestions: string[];
+}
+
+type DockSide = "left" | "right";
+interface DockPosition { side: DockSide; top: number }
+
+const DOCK_POSITION_KEY = "rangot4-cleo-dock-position-v1";
+const CLEO_BUTTON_HEIGHT = 48;
+
+function bottomClearance(aboveTextureBar: boolean) {
+  if (!aboveTextureBar) return 40;
+  return window.innerWidth < 640 ? 132 : 116;
+}
+
+function clampDockTop(top: number, aboveTextureBar: boolean) {
+  const min = Math.min(160, Math.max(96, Math.round(window.innerHeight * 0.35)));
+  const max = Math.max(min, window.innerHeight - CLEO_BUTTON_HEIGHT - bottomClearance(aboveTextureBar));
+  return Math.min(max, Math.max(min, top));
+}
+
+function readDockPosition(aboveTextureBar: boolean): DockPosition {
+  if (typeof window === "undefined") return { side: "right", top: 200 };
+  const defaultTop = clampDockTop(window.innerHeight - CLEO_BUTTON_HEIGHT - bottomClearance(aboveTextureBar), aboveTextureBar);
+  try {
+    const stored = JSON.parse(window.localStorage.getItem(DOCK_POSITION_KEY) || "null") as Partial<DockPosition> | null;
+    if (stored && (stored.side === "left" || stored.side === "right") && Number.isFinite(stored.top)) {
+      return { side: stored.side, top: clampDockTop(Number(stored.top), aboveTextureBar) };
+    }
+  } catch {
+    // Usa la posición inicial si el almacenamiento del navegador está desactivado.
+  }
+  return { side: "right", top: defaultTop };
 }
 
 const SECTION_HINTS: Record<string, SectionHint> = {
@@ -93,12 +125,12 @@ function detectActiveSection(): SectionHint {
  *    + abishek1512/button-1 (borde giratorio verde fluorescente y negro).
  *  - Globo contextual automático según la página que visita el usuario.
  *  - Conversación natural en vivo con Gemini + OpenAI entrelazados vía /api/cleo. */
-export function CleoFloating() {
+export function CleoFloating({ aboveTextureBar = false }: { aboveTextureBar?: boolean }) {
   const { groupedItems, totalQty, totalAmount, setRecommendedSize } = useCart();
   const [open, setOpen] = useState(false);
   const [context, setContext] = useState<SectionHint>(SECTION_HINTS.home);
-  const [bubbleDismissed, setBubbleDismissed] = useState(false);
   const [bubbleVisible, setBubbleVisible] = useState(false);
+  const [dockPosition, setDockPosition] = useState<DockPosition>(() => readDockPosition(aboveTextureBar));
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       role: "assistant",
@@ -108,6 +140,10 @@ export function CleoFloating() {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
+  const shownHintsRef = useRef(new Set<string>());
+  const lastHintAtRef = useRef(0);
+  const dragRef = useRef<{ startX: number; startY: number; startTop: number; startSide: DockSide; moved: boolean } | null>(null);
+  const suppressToggleRef = useRef(false);
 
   // Detecta la sección activa al hacer scroll y actualiza el saludo contextual
   useEffect(() => {
@@ -117,7 +153,6 @@ export function CleoFloating() {
       const next = detectActiveSection();
       setContext((prev) => {
         if (prev.id !== next.id) {
-          setBubbleDismissed(false);
           return next;
         }
         return prev;
@@ -127,16 +162,99 @@ export function CleoFloating() {
       if (!raf) raf = requestAnimationFrame(sync);
     };
     sync();
-    const showTimer = window.setTimeout(() => setBubbleVisible(true), 1400);
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onScroll);
     return () => {
-      window.clearTimeout(showTimer);
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onScroll);
       if (raf) cancelAnimationFrame(raf);
     };
   }, []);
+
+  // Solo muestra una sugerencia tras 4 s de permanencia; cada sección aparece una vez
+  // por visita y hay una pausa global para que C.L.E.O. no interrumpa la navegación.
+  useEffect(() => {
+    setBubbleVisible(false);
+    if (open || shownHintsRef.current.has(context.id)) return;
+
+    const cooldown = Math.max(0, 45_000 - (Date.now() - lastHintAtRef.current));
+    const timer = window.setTimeout(() => {
+      if (document.visibilityState === "hidden") return;
+      shownHintsRef.current.add(context.id);
+      lastHintAtRef.current = Date.now();
+      setBubbleVisible(true);
+    }, Math.max(4_000, cooldown));
+    return () => window.clearTimeout(timer);
+  }, [context.id, open]);
+
+  useEffect(() => {
+    const resize = () => setDockPosition((current) => ({ ...current, top: clampDockTop(current.top, aboveTextureBar) }));
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, [aboveTextureBar]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(DOCK_POSITION_KEY, JSON.stringify(dockPosition));
+    } catch {
+      // La posición puede moverse durante esta visita aunque no se pueda guardar.
+    }
+  }, [dockPosition]);
+
+  const onDockPointerDown = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    if (event.button !== 0) return;
+    dragRef.current = {
+      startX: event.clientX,
+      startY: event.clientY,
+      startTop: dockPosition.top,
+      startSide: dockPosition.side,
+      moved: false,
+    };
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const onDockPointerMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
+    const drag = dragRef.current;
+    if (!drag) return;
+    const deltaX = event.clientX - drag.startX;
+    const deltaY = event.clientY - drag.startY;
+    if (Math.hypot(deltaX, deltaY) > 7) drag.moved = true;
+    if (!drag.moved) return;
+
+    const side = Math.abs(deltaX) > 40
+      ? (event.clientX < window.innerWidth / 2 ? "left" : "right")
+      : drag.startSide;
+    setDockPosition({ side, top: clampDockTop(drag.startTop + deltaY, aboveTextureBar) });
+  };
+
+  const onDockPointerUp = () => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    if (drag?.moved) {
+      suppressToggleRef.current = true;
+      window.setTimeout(() => { suppressToggleRef.current = false; }, 180);
+    }
+  };
+
+  const onDockKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (!event.altKey || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+      const delta = event.key === "ArrowUp" ? -24 : 24;
+      setDockPosition((current) => ({ ...current, top: clampDockTop(current.top + delta, aboveTextureBar) }));
+    } else {
+      setDockPosition((current) => ({ ...current, side: event.key === "ArrowLeft" ? "left" : "right" }));
+    }
+  };
+
+  const dockStyle: CSSProperties = {
+    top: `${dockPosition.top}px`,
+    ...(dockPosition.side === "left" ? { left: "16px" } : { right: "16px" }),
+  };
+  const chatBelowButton = dockPosition.top < window.innerHeight * 0.48;
+  const availableChatHeight = chatBelowButton
+    ? window.innerHeight - dockPosition.top - 64
+    : dockPosition.top - 24;
 
   useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
@@ -231,7 +349,7 @@ export function CleoFloating() {
   };
 
   return (
-    <div className="fixed bottom-4 right-4 z-[82] flex flex-col items-end gap-2.5 sm:bottom-6 sm:right-6">
+    <div style={dockStyle} className={`fixed z-[82] ${dockPosition.side === "left" ? "left-4" : "right-4"}`}>
       {/* Ventana de conversación fluida con C.L.E.O. */}
       <AnimatePresence>
         {open && (
@@ -240,7 +358,8 @@ export function CleoFloating() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.97 }}
             transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-            className="flex h-[min(72svh,560px)] w-[min(395px,calc(100vw-1.75rem))] flex-col overflow-hidden rounded-[26px] border border-[#c5ff33]/45 bg-[#080909]/96 text-white shadow-[0_26px_90px_rgba(0,0,0,0.72)] backdrop-blur-2xl"
+            style={{ maxHeight: `${Math.max(280, Math.min(560, availableChatHeight))}px` }}
+            className={`absolute z-20 flex h-[min(72svh,560px)] w-[min(395px,calc(100vw-2rem))] flex-col overflow-hidden rounded-[26px] border border-[#c5ff33]/45 bg-[#080909]/96 text-white shadow-[0_26px_90px_rgba(0,0,0,0.72)] backdrop-blur-2xl ${chatBelowButton ? "top-full mt-3" : "bottom-full mb-3"} ${dockPosition.side === "left" ? "left-0" : "right-0"}`}
             aria-label="Asistente C.L.E.O."
           >
             <header className="flex items-center justify-between border-b border-white/10 px-4 py-3">
@@ -345,61 +464,67 @@ export function CleoFloating() {
         )}
       </AnimatePresence>
 
-      {/* Fila inferior: globo contextual discreto + botón flotante CLEO (button-1 borde giratorio + button-5 slide verde) */}
-      <div className="flex items-center gap-2.5">
-        {!open && (
-          <AnimatePresence>
-            {bubbleVisible && !bubbleDismissed && (
-              <motion.div
-                key={context.id}
-                initial={{ opacity: 0, x: 12, scale: 0.94 }}
-                animate={{ opacity: 1, x: 0, scale: 1 }}
-                exit={{ opacity: 0, x: 8, scale: 0.94 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                className="flex max-w-[235px] items-center gap-2 rounded-2xl rounded-br-sm border border-[#c5ff33]/40 bg-[#080909]/92 px-3.5 py-2 text-left text-[11.5px] leading-snug text-white shadow-[0_12px_36px_rgba(0,0,0,0.55)] backdrop-blur-xl sm:max-w-[275px] sm:text-xs"
-              >
-                <button
-                  type="button"
-                  onClick={() => setOpen(true)}
-                  className="flex-1 text-left transition hover:text-[#c5ff33]"
-                >
-                  {context.bubble}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBubbleDismissed(true)}
-                  aria-label="Ocultar sugerencia"
-                  className="grid size-5 shrink-0 place-items-center rounded-full text-white/45 transition hover:bg-white/10 hover:text-white"
-                >
-                  <X className="size-3" />
-                </button>
-              </motion.div>
-            )}
-          </AnimatePresence>
+      {/* Mensaje contextual siempre encima de C.L.E.O. */}
+      <AnimatePresence>
+        {!open && bubbleVisible && (
+          <motion.div
+            key={context.id}
+            initial={{ opacity: 0, y: 8, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 6, scale: 0.96 }}
+            transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+            className={`absolute ${aboveTextureBar ? "bottom-[calc(100%+54px)]" : "bottom-full"} mb-2 flex w-max max-w-[min(310px,calc(100vw-2rem))] items-center gap-2 rounded-2xl border border-[#c5ff33]/40 bg-[#080909]/95 px-3.5 py-2.5 text-left text-[11.5px] leading-snug text-white shadow-[0_12px_36px_rgba(0,0,0,0.55)] backdrop-blur-xl sm:max-w-[300px] sm:text-xs ${dockPosition.side === "left" ? "left-0 rounded-bl-sm" : "right-0 rounded-br-sm"}`}
+          >
+            <button type="button" onClick={() => setOpen(true)} className="flex-1 text-left transition hover:text-[#c5ff33]">
+              {context.bubble}
+            </button>
+            <button type="button" onClick={() => setBubbleVisible(false)} aria-label="Ocultar sugerencia" className="grid size-5 shrink-0 place-items-center rounded-full text-white/45 transition hover:bg-white/10 hover:text-white">
+              <X className="size-3" />
+            </button>
+          </motion.div>
         )}
+      </AnimatePresence>
 
-        {/* Borde rotatorio neon (abishek1512/button-1) + transición deslizante verde "CLEO" (uilayout.contact/button-5) */}
-        <div className="r4-cleo-ring rounded-full p-[2px] shadow-[0_10px_34px_rgba(197,255,51,0.28)]">
+      {aboveTextureBar && (
+        <div className={`absolute bottom-full mb-2 flex items-center gap-2 ${dockPosition.side === "left" ? "left-0" : "right-0"}`}>
           <button
             type="button"
-            onClick={() => setOpen((v) => !v)}
-            aria-expanded={open}
-            aria-label={open ? "Cerrar C.L.E.O." : "Abrir asistente C.L.E.O."}
-            className="group relative flex h-12 min-w-[54px] items-center justify-center overflow-hidden rounded-full bg-[#090a09] px-4 text-xs font-bold tracking-[0.14em] text-[#c5ff33] transition-all duration-300 hover:min-w-[116px] active:scale-95"
+            onClick={openClubPopup}
+            aria-label="Abrir Club RangoT4"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-neutral-400/45 bg-neutral-950/90 px-3.5 text-xs font-bold text-neutral-200 shadow-[0_6px_24px_rgba(0,0,0,0.35)] backdrop-blur-xl transition duration-300 hover:border-neutral-200 hover:bg-neutral-200 hover:text-neutral-950 active:scale-95"
           >
-            {/* Estado reposo: ícono de mensaje verde neón sobre negro */}
-            <span className="flex items-center gap-1.5 transition-all duration-300 group-hover:-translate-y-10 group-hover:opacity-0">
-              {open ? <X className="size-5" /> : <MessageCircle className="size-5" />}
-              <span className="hidden text-[11px] font-bold tracking-[0.16em] text-white/90 sm:inline">CLEO</span>
-            </span>
-
-            {/* Estado hover / press (uilayout.contact/button-5): bloque verde fluorescente sube con "CLEO" */}
-            <span className="absolute inset-0 flex translate-y-11 items-center justify-center gap-1.5 rounded-full bg-[#c5ff33] text-black opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:rounded-none group-hover:opacity-100">
-              {open ? <X className="size-4" strokeWidth={2.6} /> : <MessageCircle className="size-4" strokeWidth={2.5} />}
-              <span className="text-[12px] font-extrabold tracking-[0.16em]">CLEO</span>
-            </span>
+            <Sparkles className="size-3.5" /> Club
           </button>
         </div>
+      )}
+
+      {/* Borde rotatorio neon y botón desplazable por los laterales */}
+      <div className="r4-cleo-ring rounded-full p-[2px] shadow-[0_10px_34px_rgba(197,255,51,0.28)]">
+        <button
+          type="button"
+          onClick={() => {
+            if (suppressToggleRef.current) return;
+            setOpen((value) => !value);
+          }}
+          onPointerDown={onDockPointerDown}
+          onPointerMove={onDockPointerMove}
+          onPointerUp={onDockPointerUp}
+          onPointerCancel={onDockPointerUp}
+          onKeyDown={onDockKeyDown}
+          aria-expanded={open}
+          aria-label={open ? "Cerrar C.L.E.O." : "Abrir C.L.E.O.; arrástrala para cambiarla de posición"}
+          title="Arrastra para mover C.L.E.O. por los laterales. Usa Alt + flechas para ajustarla."
+          className="group relative flex h-12 min-w-[54px] touch-none select-none cursor-grab items-center justify-center overflow-hidden rounded-full bg-[#090a09] px-4 text-xs font-bold tracking-[0.14em] text-[#c5ff33] transition-all duration-300 hover:min-w-[116px] active:scale-95 active:cursor-grabbing"
+        >
+          <span className="flex items-center gap-1.5 transition-all duration-300 group-hover:-translate-y-10 group-hover:opacity-0">
+            {open ? <X className="size-5" /> : <MessageCircle className="size-5" />}
+            <span className="hidden text-[11px] font-bold tracking-[0.16em] text-white/90 sm:inline">CLEO</span>
+          </span>
+          <span className="absolute inset-0 flex translate-y-11 items-center justify-center gap-1.5 rounded-full bg-[#c5ff33] text-black opacity-0 transition-all duration-300 group-hover:translate-y-0 group-hover:rounded-none group-hover:opacity-100">
+            {open ? <X className="size-4" strokeWidth={2.6} /> : <MessageCircle className="size-4" strokeWidth={2.5} />}
+            <span className="text-[12px] font-extrabold tracking-[0.16em]">CLEO</span>
+          </span>
+        </button>
       </div>
     </div>
   );

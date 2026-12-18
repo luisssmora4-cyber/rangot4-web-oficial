@@ -1,7 +1,6 @@
 import { fmtEUR } from "@/lib/formatMoney";
 import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "framer-motion";
-import { Check, FileDown, Minus, Palette, Plus, ShoppingBag, Sparkles, Trash2 } from "lucide-react";
+import { FileDown, Minus, Plus, ShoppingBag, Sparkles, Trash2 } from "lucide-react";
 import { StarButton } from "@/components/ui/star-button";
 import { Typed, mdSegs } from "@/components/site/Typed";
 import { INITIAL_CUSTOMIZATION, JacketCustomizer, type JacketCustomization } from "@/components/site/JacketCustomizer";
@@ -25,7 +24,6 @@ import { useCart } from "@/context/CartContext";
 import {
   ADULT_SIZES,
   CATALOGO_MODELOS,
-  getProductColorConfig,
   MAX_ORDER_QTY,
 } from "@/data/catalog";
 import { waJuanLink } from "@/data/site";
@@ -35,7 +33,7 @@ import { useInView } from "@/hooks/useInView";
 import { canUseVercelApi } from "@/lib/sheetsApi";
 
 /** Motor inteligente de respuestas de C.L.E.O. (consumido globalmente por CleoFloating) */
-export function cleoReply(raw: string): { text: string; suggestedSize?: string; suggestColorPanel?: boolean } {
+export function cleoReply(raw: string): { text: string; suggestedSize?: string } {
   const t = raw.toLowerCase();
 
   const mHeight = t.match(/1[.,](\d{2})/) || t.match(/(\d{3})\s*cm/);
@@ -70,8 +68,7 @@ export function cleoReply(raw: string): { text: string; suggestedSize?: string; 
 
   if (/color|tono|azul|verde|negro|arena|paleta|cambiar/.test(t)) {
     return {
-      text: "Cada prenda tiene su paleta oficial de sublimación calibrada para fidelidad de impresión, y puedes abrir **Cambiar colores** en el formulario de Pedido para elegir entre los tonos aprobados de esa misma familia cromática.",
-      suggestColorPanel: true,
+      text: "Los tonos especiales se revisan con el equipo antes de producción. Describe tu idea en los comentarios de la ficha de pedido y te confirmaremos qué opciones son posibles.",
     };
   }
 
@@ -101,7 +98,7 @@ export function cleoReply(raw: string): { text: string; suggestedSize?: string; 
 
 
 /** 7 · Escenario Protagonista del Modelo Giratorio Lateralmente (SOLO a la izquierda, máximo énfasis)
- *  + Formulario Avanzado scrollable internamente a la derecha con facturación agrupada, paleta de sublimación,
+ *  + Formulario Avanzado scrollable internamente a la derecha con facturación agrupada,
  *  personalizador interactivo de 5 zonas sincronizado con el modelo, calendario visual de inicio/entrega,
  *  generación PDF con montajes reales por ángulo + ThinkingOrb y firma digital. */
 export function CleoOrder() {
@@ -119,7 +116,6 @@ export function CleoOrder() {
     selectedTexture,
     recommendedSize,
     colorOverrides,
-    setModelColorOverride,
   } = useCart();
 
   // === ESCENARIO IZQUIERDO: CHAQUETA BLANCA 360° (4 ÁNGULOS) + PERSONALIZADOR 5 ZONAS ===
@@ -135,7 +131,6 @@ export function CleoOrder() {
   const [manualQtyInput, setManualQtyInput] = useState("0");
   const manualQty = Number(manualQtyInput) || 0;
   const [selectedSizes, setSelectedSizes] = useState<string[]>(["L"]);
-  const [colorPickerCode, setColorPickerCode] = useState<string | null>(null);
   const [customization, setCustomization] = useState<JacketCustomization>(INITIAL_CUSTOMIZATION);
   const [notes, setNotes] = useState("");
   const [formErr, setFormErr] = useState("");
@@ -152,17 +147,12 @@ export function CleoOrder() {
     }
   }, [recommendedSize]);
 
-  // Modelos activos para mostrar paletas de sublimación y referencia del modelo
+  // Modelo seleccionado para mostrar la referencia del pedido
   const manualModelObj = CATALOGO_MODELOS.find((m) => m.code === manualModelCode) ?? CATALOGO_MODELOS[0];
   const previewModelObj =
     groupedItems.length > 0
       ? CATALOGO_MODELOS.find((m) => m.code === groupedItems[0].code) ?? manualModelObj
       : manualModelObj;
-  const paletteModels =
-    groupedItems.length > 0
-      ? groupedItems.map((g) => ({ code: g.code, name: g.name }))
-      : [{ code: manualModelObj.code, name: manualModelObj.name }];
-
   const estimatedTotal = totalQty > 0 ? totalAmount : manualQty * manualModelObj.price;
   const orderQuantity = totalQty > 0 ? totalQty : manualQty;
   const isLargeOrder = false;
@@ -348,7 +338,7 @@ export function CleoOrder() {
                   Ficha avanzada de pedido y producción
                 </span>
                 <h3 className="mt-0.5 text-base font-bold tracking-tight text-white sm:text-xl">
-                  Tus datos, prendas y colores
+                  Tus datos y prendas
                 </h3>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -565,126 +555,6 @@ export function CleoOrder() {
                 </div>
               )}
 
-              {/* 4. PALETA DE COLORES PREESTABLECIDA EN SUBLIMACIÓN + BOTÓN "CAMBIAR COLORES" */}
-              <div className="rounded-2xl border border-white/12 bg-white/[0.03] p-3.5">
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <span className="text-[10.5px] font-bold uppercase tracking-[0.18em] text-[#c5ff33]">
-                      Paleta de colores establecida para sublimación
-                    </span>
-                    <p className="text-[11px] text-white/55">
-                      Calibrada según las prendas de tu pedido. Puedes elegir tonos aprobados de la misma familia cromática.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="space-y-2.5">
-                  {paletteModels.map((pm) => {
-                    const cfg = getProductColorConfig(pm.code);
-                    const override = colorOverrides[pm.code];
-                    const activeSwatches = override ? override.swatches : cfg.basePalette;
-                    const pickerOpen = colorPickerCode === pm.code;
-
-                    return (
-                      <div key={pm.code} className="rounded-xl border border-white/10 bg-black/45 p-3">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <span className="text-xs font-bold text-white">{pm.name}</span>
-                            <span className="ml-2 text-[10.5px] text-white/50">
-                              {override ? `Tono elegido: ${override.label}` : `Estándar: ${cfg.colorFamily}`}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setColorPickerCode(pickerOpen ? null : pm.code)}
-                            className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/[0.06] px-3 py-1 text-[11px] font-semibold text-white transition hover:border-[#c5ff33] hover:text-[#c5ff33]"
-                          >
-                            <Palette className="size-3" />
-                            <span>{pickerOpen ? "Cerrar tonos" : "Cambiar colores"}</span>
-                          </button>
-                        </div>
-
-                        <div className="mt-2.5 flex flex-wrap gap-2">
-                          {activeSwatches.map((sw) => (
-                            <div
-                              key={`${pm.code}-${sw.name}`}
-                              className="flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-2.5 py-1"
-                            >
-                              <span
-                                className="size-3.5 rounded-full border border-white/25 shadow-xs"
-                                style={{ backgroundColor: sw.hex }}
-                              />
-                              <span className="text-[11px] font-medium text-white/90">{sw.name}</span>
-                              <span className="text-[9.5px] text-white/40">{sw.code}</span>
-                            </div>
-                          ))}
-                        </div>
-
-                        <AnimatePresence>
-                          {pickerOpen && (
-                            <motion.div
-                              initial={{ height: 0, opacity: 0 }}
-                              animate={{ height: "auto", opacity: 1 }}
-                              exit={{ height: 0, opacity: 0 }}
-                              className="overflow-hidden"
-                            >
-                              <div className="mt-3 space-y-1.5 border-t border-white/10 pt-3">
-                                <p className="text-[11px] font-medium text-white/65">
-                                  Selecciona un tono aprobado exclusivo para tu facturación actual:
-                                </p>
-                                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                                  {cfg.allowedTones.map((variant) => {
-                                    const isSelected = override
-                                      ? override.toneId === variant.id
-                                      : variant.id === "original";
-                                    return (
-                                      <button
-                                        key={variant.id}
-                                        type="button"
-                                        onClick={() => {
-                                          if (variant.id === "original") {
-                                            setModelColorOverride(pm.code, null);
-                                          } else {
-                                            setModelColorOverride(pm.code, {
-                                              toneId: variant.id,
-                                              label: variant.label,
-                                              swatches: variant.swatches,
-                                            });
-                                          }
-                                        }}
-                                        className={`flex flex-col gap-1.5 rounded-xl border p-2.5 text-left transition ${
-                                          isSelected
-                                            ? "border-[#c5ff33] bg-[#c5ff33]/12"
-                                            : "border-white/12 bg-white/[0.03] hover:border-white/30"
-                                        }`}
-                                      >
-                                        <div className="flex items-center justify-between gap-2">
-                                          <span className="text-[11.5px] font-bold text-white">{variant.label}</span>
-                                          {isSelected && <Check className="size-3.5 shrink-0 text-[#c5ff33]" />}
-                                        </div>
-                                        <div className="flex items-center gap-1.5">
-                                          {variant.swatches.map((sw) => (
-                                            <span
-                                              key={sw.name}
-                                              title={`${sw.name} (${sw.code})`}
-                                              className="h-3.5 flex-1 rounded-full border border-white/20"
-                                              style={{ backgroundColor: sw.hex }}
-                                            />
-                                          ))}
-                                        </div>
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            </motion.div>
-                          )}
-                        </AnimatePresence>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
             </div>
           </div>
 

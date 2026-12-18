@@ -31,6 +31,8 @@ export interface LiquidGlassCarouselProps {
   background?: string;
   /** Play the rise-and-grow intro. Ignored when the user prefers reduced motion. */
   entry?: boolean;
+  /** Render the photo carousel without the liquid-glass fisheye lens. */
+  lensEnabled?: boolean;
   /** Continuous auto-scroll speed in CSS px/s (>0 glides right-to-left). */
   autoSpeed?: number;
   className?: string;
@@ -393,6 +395,7 @@ function createCarousel(
     gap: number;
     background: string;
     entry: boolean;
+    lensEnabled: boolean;
     autoSpeed: number;
     onActiveChange: (index: number) => void;
     onFocusChange: (open: boolean) => void;
@@ -469,8 +472,8 @@ function createCarousel(
         tex.magFilter = THREE.LinearFilter;
         tex.generateMipmaps = true;
         tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
-        // Mantener el espacio de color original sin doble conversión gamma en el render-target del lente líquido
-        tex.colorSpace = THREE.NoColorSpace;
+        // El shader del lente consume valores sin convertir; el render directo debe tratar las fotos como sRGB.
+        tex.colorSpace = options.lensEnabled ? THREE.NoColorSpace : THREE.SRGBColorSpace;
         if (!s.locked && tex.image) {
           s.aspect = tex.image.width / tex.image.height;
         }
@@ -1326,21 +1329,26 @@ function createCarousel(
       }
     }
 
-    lensUniforms.uCenter.value.set(LENS.posX, LENS.posY);
-    lensUniforms.uAspect.value = W / H;
-    lensUniforms.uTime.value = now * 0.001;
-    const rad = (a: number) => (a * Math.PI) / 180;
-    lensUniforms.uRotation.value =
-      rad(LENS.rotation) + rad(LENS.spin) * (now * 0.001);
-    const fx = focusState.lensFx;
-    for (const key of LENS_FX_KEYS) {
-      lensUniforms[key].value = lensFxFull[key] * fx;
-    }
+    if (options.lensEnabled) {
+      lensUniforms.uCenter.value.set(LENS.posX, LENS.posY);
+      lensUniforms.uAspect.value = W / H;
+      lensUniforms.uTime.value = now * 0.001;
+      const rad = (a: number) => (a * Math.PI) / 180;
+      lensUniforms.uRotation.value =
+        rad(LENS.rotation) + rad(LENS.spin) * (now * 0.001);
+      const fx = focusState.lensFx;
+      for (const key of LENS_FX_KEYS) {
+        lensUniforms[key].value = lensFxFull[key] * fx;
+      }
 
-    renderer.setRenderTarget(rt);
-    renderer.render(scene, camera);
-    renderer.setRenderTarget(null);
-    renderer.render(lensScene, lensCam);
+      renderer.setRenderTarget(rt);
+      renderer.render(scene, camera);
+      renderer.setRenderTarget(null);
+      renderer.render(lensScene, lensCam);
+    } else {
+      renderer.setRenderTarget(null);
+      renderer.render(scene, camera);
+    }
     raf = requestAnimationFrame(tick);
   }
 
@@ -1442,6 +1450,7 @@ export function LiquidGlassCarousel({
   gap = 12,
   background = "#ffffff",
   entry = true,
+  lensEnabled = true,
   autoSpeed = 0,
   className,
   style,
@@ -1476,6 +1485,7 @@ export function LiquidGlassCarousel({
       gap,
       background,
       entry,
+      lensEnabled,
       autoSpeed,
       onActiveChange: (index) => {
         setActive(index);
@@ -1496,7 +1506,7 @@ export function LiquidGlassCarousel({
       engine.destroy();
       engineRef.current = null;
     };
-  }, [items, panelHeight, gap, background, entry, autoSpeed]);
+  }, [items, panelHeight, gap, background, entry, lensEnabled, autoSpeed]);
 
   useEffect(() => {
     const title = titleRef.current;
